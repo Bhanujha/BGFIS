@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101a29">
+<title>BGFIS | Global market intelligence</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#152131;--line:#29394c;--text:#eef4fa;--muted:#9caec3;--accent:#70d6db;font:15px system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text)}main{max-width:1080px;margin:auto;padding:18px 20px 60px}header{display:flex;align-items:center;justify-content:space-between;gap:10px}h1{margin:0;font-size:27px;letter-spacing:-1px}h1 span{color:var(--accent)}p{margin:5px 0}small,.muted{color:var(--muted);font-size:12px;line-height:1.5}.stamp{font-size:12px;color:var(--muted);margin:8px 0 16px}button,input,select{font:inherit;color:inherit}button,select{cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}button{border:1px solid var(--line);background:var(--panel);border-radius:9px;padding:10px 12px}a{color:var(--accent)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:12px}.controls{display:flex;gap:8px;margin-bottom:10px}.controls input{min-width:0;flex:1;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:11px 12px}.controls input::placeholder{color:var(--muted)}#filterButton{white-space:nowrap;font-weight:650}#filterButton.active{border-color:var(--accent);color:var(--accent)}fieldset{border:0;margin:0;padding:0}legend{font-weight:700;margin-bottom:9px}.chips{display:flex;flex-wrap:wrap;gap:7px}.chip{position:relative}.chip input{position:absolute;opacity:0;width:1px;height:1px}.chip span{display:inline-block;border:1px solid var(--line);border-radius:20px;padding:8px 11px;color:var(--muted);font-size:13px;cursor:pointer}.chip input:checked+span{border-color:#71b5c0;background:#21464e;color:#e5ffff}.chip input:focus-visible+span{outline:2px solid var(--accent)}.filterTop{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.plain{font-size:12px;padding:5px 8px;background:transparent;color:var(--accent)}.range{display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap}.range input{width:85px;min-width:0;background:#0c1724;border:1px solid var(--line);border-radius:7px;padding:8px}.range label{font-size:12px;color:var(--muted)}.range select{background:#0c1724;border:1px solid var(--line);border-radius:7px;padding:8px;max-width:100%}.range .custom{display:flex;gap:6px;align-items:center}.range input[type=checkbox]{width:auto;accent-color:var(--accent)}.result{display:flex;justify-content:space-between;align-items:center;margin:12px 0 8px;font-size:12px;color:var(--muted)}.result button{padding:6px 8px}.category,.subgroup{border:1px solid var(--line);border-radius:12px;margin:8px 0;background:var(--panel);overflow:hidden}summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:15px 13px;min-height:56px}summary::-webkit-details-marker{display:none}summary:after{content:"›";color:var(--muted);font-size:23px;line-height:1;transition:transform .15s}details[open]>summary:after{transform:rotate(90deg)}.category[open]>summary{border-bottom:1px solid var(--line)}.category-name{font-size:15px;font-weight:700;flex:1}.count{font-size:12px;color:var(--muted);white-space:nowrap}.category-icon{font-size:19px;width:24px;text-align:center}.category-body{padding:8px}.subgroup{background:#0e1927;margin:6px 0;border-radius:9px}.subgroup summary{padding:11px 10px;min-height:46px}.subgroup summary .category-name{font-size:13px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:5px;padding:8px}.tile{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;min-width:0;min-height:68px;gap:6px;text-align:left;border:1px solid #ffffff13;border-radius:8px;padding:9px 8px;background:var(--tile);color:#fff}.tile:hover{filter:brightness(1.15)}.tile .name{font-weight:650;font-size:12px;line-height:1.2;overflow-wrap:anywhere}.tile strong{font-size:19px;line-height:1.05;font-variant-numeric:tabular-nums}.tile .metric{font-size:10px;opacity:.86}.no-results{padding:18px;text-align:center;color:var(--muted)}.legend{display:flex;gap:4px;align-items:center;font-size:11px;flex-wrap:wrap;color:var(--muted)}.swatch{width:10px;height:10px;border-radius:3px;display:inline-block}.legend>span{display:flex;align-items:center;gap:3px}.support{margin-top:16px}.support summary{font-weight:650}.support .body{padding:0 12px 12px}.audit-row,.news-row{border-top:1px solid var(--line);padding:10px 0}.audit-row b{display:block}.news-row a{display:block;line-height:1.4}.links{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;font-size:12px}.links a{border:1px solid var(--line);border-radius:8px;padding:8px;text-decoration:none}dialog{color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:18px;width:min(520px,calc(100% - 24px));max-height:85dvh;padding:18px;overflow:auto}dialog::backdrop{background:#000a}.detail-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.detail-head h2{margin:0;font-size:23px;overflow-wrap:anywhere}.detail-head button{border-radius:50%;font-size:20px;padding:5px 12px}.detail-price{font-size:31px;font-weight:700;margin:12px 0 5px;overflow-wrap:anywhere}.detail-change{display:inline-block;border-radius:8px;padding:6px 10px;font-weight:700}.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:15px 0}.detail-grid div{background:#0d1825;border-radius:9px;padding:10px;min-width:0}.detail-grid b{display:block;font-size:16px;margin-top:3px;overflow-wrap:anywhere}.meta{display:grid;gap:8px;overflow-wrap:anywhere;font-size:13px;line-height:1.5}.meta span{color:var(--muted)}.source{display:inline-block;margin-top:16px;padding:10px;border:1px solid var(--line);border-radius:8px}.dot{display:inline-block;width:7px;height:7px;background:var(--accent);border-radius:50%;margin-right:6px}[hidden]{display:none!important}
+@media(max-width:520px){main{padding:16px 12px 40px}h1{font-size:24px}.grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:5px}.tile{padding:7px 6px;min-height:64px}.tile strong{font-size:17px}.tile .name{font-size:11px}.category-body{padding:5px}.category summary{padding:13px 10px}.count{font-size:11px}.range input{width:70px}dialog{max-height:85dvh;margin:auto auto 10px;max-width:calc(100% - 20px)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header><div><h1><span>BGFIS</span> / Markets</h1><small>Global financial intelligence</small></div><button id="reload" aria-label="Reload market dashboard" title="Reload dashboard">↻</button></header>
+<p class="stamp" id="stamp"></p>
+<div class="controls"><input id="search" type="search" placeholder="Search name, ticker or sector" aria-label="Search assets"><button id="filterButton" aria-expanded="false" aria-controls="filters">Filters</button></div>
+<div class="panel" id="filters" hidden>
+<div class="filterTop"><strong>Percentage change</strong><div><button class="plain" id="all">All</button> <button class="plain" id="none">None</button></div></div>
+<fieldset><legend class="muted">Select one or more ranges</legend><div class="chips" id="chips"></div></fieldset>
+<div class="range"><label for="period">Period</label><select id="period"><option value="daily">Day / 24h</option><option value="weekly">5 bars / 7d</option><option value="monthly">21 bars / 30d</option></select></div>
+<div class="range"><label class="custom"><input type="checkbox" id="custom"> Custom range %</label><input id="min" type="number" step="0.01" placeholder="Min" aria-label="Minimum percent change" disabled><span>–</span><input id="max" type="number" step="0.01" placeholder="Max" aria-label="Maximum percent change" disabled></div>
+<small id="rangeHint">Flat means rounded to 0.00%. Missing/basis-point figures have their own filter. Custom range overrides percentage bands.</small>
+<div class="range"><label for="sort">Sort</label><select id="sort"><option value="desc">Biggest gain first</option><option value="asc">Biggest loss first</option><option value="name">Name A–Z</option></select><button class="plain" id="reset">Reset filters</button></div>
+</div>
+<div class="result"><span id="result" aria-live="polite"></span><button id="collapse">Collapse all</button></div>
+<div class="legend"><span><i class="swatch" style="background:#116745"></i> Gain</span><span><i class="swatch" style="background:#435267"></i> Flat / unavailable</span><span><i class="swatch" style="background:#9f3347"></i> Loss</span><span>· Tap a tile for details</span></div>
+<div id="markets"></div>
+<div class="support" id="extras"></div>
+<div class="links"><a href="https://www.tradingview.com/heatmap/stock/?market=india">External India map</a><a href="https://www.tradingview.com/heatmap/stock/?market=america">External US map</a><a href="https://www.tradingview.com/economic-calendar/">Economic calendar</a></div>
+<p class="stamp">Daily snapshots, not live streaming. Dates vary by asset. Missing data are never treated as zero. No trading signals.</p>
+</main>
+<dialog id="detail" aria-labelledby="detailTitle"><div class="detail-head"><div><small id="detailGroup"></small><h2 id="detailTitle"></h2><small id="detailTicker"></small></div><button id="closeDetail" aria-label="Close asset details">×</button></div><div id="detailBody"></div></dialog>
+<script type="application/json" id="data">__BGFIS_DATA__</script>
+<script>
+'use strict';
+const data=JSON.parse(document.getElementById('data').textContent);
+const $=id=>document.getElementById(id);
+const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n};
+const fmt=n=>n==null?'—':new Intl.NumberFormat('en-IN',{maximumFractionDigits:Math.abs(n)>0&&Math.abs(n)<0.01?10:4}).format(n);
+const pct=n=>n==null?'—':(n>0?'+':'')+(Math.abs(n)<0.005?0:n).toFixed(2)+'%';
+const definitions=[
+ ['india-index','🇮🇳','Indian indices',g=>g==='India indices'],
+ ['india-stock','▦','Indian stocks by sector',g=>g.startsWith('India stocks / ')],
+ ['global','🌐','Global stock indices',g=>['Americas','Europe','Asia-Pacific','Middle East / Africa'].includes(g)],
+ ['foreign','▤','International stocks & sectors',g=>/leading stocks|sector ETF/.test(g)],
+ ['commodity','◈','Commodities',g=>g.endsWith('futures')&&g!=='Risk / index futures'],
+ ['crypto','₿','Cryptocurrency',g=>g.startsWith('Crypto')],
+ ['fx','⇄','Currencies',g=>g==='FX'],
+ ['bonds','%','Bonds, rates & macro',g=>g==='US Treasury yield curve'||g.startsWith('Official macro')],
+ ['risk','⚡','Volatility & index futures',g=>g==='Risk / index futures'],
+ ['other','＋','Other market data',()=>true]
+];
+const groups=new Map(),categories=new Map(),nodes=[];
+const bands=[['biggain','+5% and above'],['gain','+1% to <5%'],['smallgain','0% to <1% gain'],['flat','0.00% flat'],['smallloss','0% to >−1% loss'],['loss','−1% to >−5%'],['bigloss','−5% and below'],['na','No % / rate (bp)']];
+const bucket=v=>v==null?'na':Math.abs(v)<0.005?'flat':v>=5?'biggain':v>=1?'gain':v>0?'smallgain':v<=-5?'bigloss':v<=-1?'loss':'smallloss';
+const color=v=>v==null||Math.abs(v)<0.005?'#435267':v>=5?'#087347':v>=1?'#146447':v>0?'#285b49':v<=-5?'#ae3047':v<=-1?'#8c3041':'#703b47';
+let activePeriod='daily';
+for(const [value,label] of bands){const lab=el('label','chip');const cb=el('input');cb.type='checkbox';cb.value=value;cb.checked=true;lab.append(cb,el('span','',label));$('chips').append(lab)}
+const dateText=s=>{if(!s)return 'Unavailable';if(/^\d{4}-\d{2}-\d{2}$/.test(s))return s;const d=new Date(s);return isNaN(d)?s:d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})+' IST'};
+$('stamp').textContent='Collected '+dateText(data.collected_at)+' · '+data.rows.length+' observations';
+const onlySafe=s=>{try{const u=new URL(s);return u.protocol==='https:'?u.href:null}catch{return null}};
+function detail(r){
+ $('detailGroup').textContent=r.group;$('detailTitle').textContent=r.display_name||r.symbol;$('detailTicker').textContent=r.ticker||r.symbol;$('detailBody').replaceChildren();
+ const b=$('detailBody'),price=el('div','detail-price',fmt(r.price)+(r.display_unit?' '+r.display_unit:''));b.append(price);
+ const current=activePeriod==='daily'&&r.change_bp!=null?(r.change_bp>0?'+':'')+r.change_bp.toFixed(1)+' bp':pct(r[activePeriod]);
+ const ch=el('span','detail-change',current);ch.style.background=color(activePeriod==='daily'&&r.change_bp!=null?r.change_bp:r[activePeriod]);b.append(ch);
+ const grid=el('div','detail-grid');function stat(k,v){const x=el('div');x.append(el('small','',k),el('b','',v));grid.append(x)}
+ stat(r.group.startsWith('Crypto')?'24-hour change':'Latest change',r.change_bp!=null?(r.change_bp>0?'+':'')+r.change_bp.toFixed(1)+' bp':pct(r.daily));
+ stat(r.group.startsWith('Crypto')?'7-day change':'5 observations / bars',pct(r.weekly));
+ stat(r.group.startsWith('Crypto')?'30-day change':'21 observations / bars',pct(r.monthly));
+ stat(r.group==='Crypto (USD)'?'24h volume (USD)':'Reported volume',fmt(r.volume));
+ if(r.turnover_cr!=null)stat('Turnover (₹ crore)',fmt(r.turnover_cr));
+ if(r.turnover_lacs!=null)stat('Turnover (₹ lakh)',fmt(r.turnover_lacs));
+ if(r.points!=null)stat('Points change',fmt(r.points));
+ if(r.crosscheck_pct!=null)stat('Secondary difference',pct(r.crosscheck_pct));
+ b.append(grid);
+ const meta=el('div','meta');function line(k,v){const x=el('div');x.append(el('span','',k+': '),document.createTextNode(v));meta.append(x)}
+ line('Observation',dateText(r.observation));if(r.quote_timestamp)line('Provider quote timestamp',dateText(r.quote_timestamp));line('Status',r.status);
+ if(r.history_basis)line('Historical basis',r.history_basis);if(r.description)line('Instrument',r.description);
+ if(r.series)line('Exchange series',r.series);if(r.price==null)line('Availability','No price reported');
+ b.append(meta);const url=onlySafe(r.source);if(url){const a=el('a','source','View source ↗');a.href=url;a.target='_blank';a.rel='noopener noreferrer';b.append(a)}
+ $('detail').showModal();
+}
+$('closeDetail').onclick=()=>$('detail').close();$('detail').addEventListener('click',e=>{if(e.target===$('detail'))$('detail').close()});
+function summary(title,count,icon){const s=el('summary');if(icon)s.append(el('span','category-icon',icon));s.append(el('span','category-name',title),count);return s}
+for(const r of data.rows){if(!groups.has(r.group))groups.set(r.group,[]);groups.get(r.group).push(r)}
+for(const [gid,rows] of groups){const def=definitions.find(d=>d[3](gid));if(!categories.has(def[0]))categories.set(def[0],{def,groups:[]});categories.get(def[0]).groups.push({gid,rows})}
+for(const def of definitions){const cat=categories.get(def[0]);if(!cat)continue;const cd=el('details','category'),count=el('span','count');cd.append(summary(def[2],count,def[1]));const body=el('div','category-body');cd.append(body);cat.node=cd;cat.count=count;
+ for(const gr of cat.groups){let wrap=body;if(cat.groups.length>1){wrap=el('details','subgroup');gr.node=wrap;gr.count=el('span','count');wrap.append(summary(gr.gid.replace('India stocks / ',''),gr.count));body.append(wrap)}
+ if(gr.gid==='US Treasury yield curve'){const y2=gr.rows.find(r=>r.symbol==='2Y'),y10=gr.rows.find(r=>r.symbol==='10Y');if(y2&&y10){const note=el('p','muted','10Y − 2Y: '+((y10.price-y2.price)*100).toFixed(1)+' bp · '+y10.observation);note.style.padding='0 8px';wrap.append(note)}}
+ const grid=el('div','grid');gr.grid=grid;wrap.append(grid);
+ for(const r of gr.rows){const tile=el('button','tile');tile.type='button';tile.append(el('span','name',r.display_name||r.symbol),el('strong',''),el('span','metric'));tile.onclick=()=>detail(r);grid.append(tile);nodes.push({r,tile,gr,cat})}
+ }
+ $('markets').append(cd);
+}
+function apply(openSearch=false){
+ activePeriod=$('period').value;
+ const q=$('search').value.trim().toLocaleLowerCase(),selected=new Set([...$('chips').querySelectorAll('input:checked')].map(x=>x.value));
+ const custom=$('custom').checked,min=$('min').value===''?-Infinity:Number($('min').value),max=$('max').value===''?Infinity:Number($('max').value);
+ $('min').disabled=$('max').disabled=!custom;
+ $('rangeHint').textContent=custom&&min>max?'Minimum is greater than maximum.': 'Flat means rounded to 0.00%. Custom range overrides percentage bands; rate and missing values are excluded in custom mode.';
+ let count=0;const counts=new Map();
+ for(const {r,tile,gr,cat} of nodes){let v=r[activePeriod],bp=activePeriod==='daily'&&r.change_bp!=null;
+ let searchable=[r.display_name,r.symbol,r.ticker,r.description,r.group,cat.def[2]].join(' ').toLocaleLowerCase();
+ let match=(!q||searchable.includes(q))&&(custom?(!bp&&v!=null&&min<=v&&v<=max):selected.has(bucket(bp?null:v)));
+ tile.hidden=!match;tile.style.setProperty('--tile',color(bp?r.change_bp:v));tile.children[1].textContent=bp?(r.change_bp>0?'+':'')+r.change_bp.toFixed(1)+' bp':pct(v);tile.children[2].textContent=fmt(r.price)+(r.display_unit?' '+r.display_unit:'');tile.setAttribute('aria-label',(r.display_name||r.symbol)+' '+tile.children[1].textContent+'; open details');
+ if(match){count++;counts.set(gr,(counts.get(gr)||0)+1);counts.set(cat,(counts.get(cat)||0)+1)}
+ }
+ for(const cat of categories.values()){let n=counts.get(cat)||0;cat.count.textContent=n+' shown';cat.node.hidden=!n;if(openSearch&&q&&n)cat.node.open=true;
+ for(const gr of cat.groups){const k=counts.get(gr)||0;if(gr.node){gr.node.hidden=!k;gr.count.textContent=k+' / '+gr.rows.length;if(openSearch&&q&&k)gr.node.open=true}const items=nodes.filter(x=>x.gr===gr);const sort=$('sort').value;items.sort((a,b)=>sort==='name'?(a.r.display_name||a.r.symbol).localeCompare(b.r.display_name||b.r.symbol):sort==='asc'?(a.r[activePeriod]??Infinity)-(b.r[activePeriod]??Infinity):(b.r[activePeriod]??-Infinity)-(a.r[activePeriod]??-Infinity));for(const x of items)gr.grid.append(x.tile)}}
+ $('result').textContent=count+' of '+data.rows.length+' observations';
+ $('filterButton').classList.toggle('active',custom||selected.size!==bands.length||activePeriod!=='daily');
+ $('filterButton').textContent=(custom||selected.size!==bands.length||activePeriod!=='daily')?'Filters •':'Filters';
+ let empty=$('noResults');if(!empty){empty=el('div','no-results','No matching assets. Try changing the filters.');empty.id='noResults';$('markets').append(empty)}empty.hidden=!!count;
+}
+$('search').oninput=()=>apply(true);$('chips').onchange=()=>{$('custom').checked=false;apply()};for(const id of ['min','max','custom','period','sort'])$(id).oninput=()=>apply();
+$('all').onclick=()=>{for(const c of $('chips').querySelectorAll('input'))c.checked=true;$('custom').checked=false;apply()};
+$('none').onclick=()=>{for(const c of $('chips').querySelectorAll('input'))c.checked=false;$('custom').checked=false;apply()};
+$('reset').onclick=()=>{$('search').value='';$('period').value='daily';$('sort').value='desc';$('min').value=$('max').value='';$('all').click();$('collapse').click()};
+$('filterButton').onclick=()=>{$('filters').hidden=!$('filters').hidden;$('filterButton').setAttribute('aria-expanded',String(!$('filters').hidden))};
+$('collapse').onclick=()=>{for(const d of $('markets').querySelectorAll('details'))d.open=false};
+$('reload').onclick=()=>{const u=new URL(location.href);u.searchParams.set('refresh',Date.now());location.replace(u.href)};
+function extra(title,body){const d=el('details','category');d.append(summary(title,el('span','count')),body);$('extras').append(d)}
+const news=el('div','body');for(const r of data.news){const n=el('div','news-row');const a=el('a','',r.title);const url=onlySafe(r.link);if(url){a.href=url;a.target='_blank';a.rel='noopener noreferrer'}n.append(a,el('small','',r.source+' · '+r.date));news.append(n)}extra('News · '+data.news.length,news);
+const audit=el('div','body');for(const r of data.audit){const n=el('div','audit-row');n.append(el('b','',r.module+' · '+r.status),el('small','',r.detail));audit.append(n)}extra('Data coverage & limitations',audit);
+apply();
+</script>
+</body></html>
