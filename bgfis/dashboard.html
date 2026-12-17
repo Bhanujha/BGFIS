@@ -44,12 +44,13 @@ const definitions=[
  ['india-index','🇮🇳','Indian indices',g=>g==='India indices'],
  ['india-stock','▦','Indian stocks by sector',g=>g.startsWith('India stocks / ')],
  ['global','🌐','Global stock indices',g=>['Americas','Europe','Asia-Pacific','Middle East / Africa'].includes(g)],
- ['foreign','▤','International stocks & sectors',g=>/leading stocks|sector ETF/.test(g)],
- ['commodity','◈','Commodities',g=>g.endsWith('futures')&&g!=='Risk / index futures'],
+ ['foreign','▤','International stocks & sectors',g=>/leading stocks|ETF proxies/.test(g)],
+ ['commodity','◈','Commodities',g=>(g.endsWith('futures')&&!["Risk / index futures","GIFT Nifty futures"].includes(g))||g==="Energy inventories"],
  ['crypto','₿','Cryptocurrency',g=>g.startsWith('Crypto')],
  ['fx','⇄','Currencies',g=>g==='FX'],
  ['bonds','%','Bonds, rates & macro',g=>g==='US Treasury yield curve'||g.startsWith('Official macro')],
- ['risk','⚡','Volatility & index futures',g=>g==='Risk / index futures'],
+ ['risk','⚡','Volatility & index futures',g=>g==='Risk / index futures'||g==="GIFT Nifty futures"],
+ ['flows','₹','Institutional flows',g=>g==='India institutional flow'],
  ['other','＋','Other market data',()=>true]
 ];
 const groups=new Map(),categories=new Map(),nodes=[];
@@ -74,13 +75,18 @@ function detail(r){
  if(r.turnover_cr!=null)stat('Turnover (₹ crore)',fmt(r.turnover_cr));
  if(r.turnover_lacs!=null)stat('Turnover (₹ lakh)',fmt(r.turnover_lacs));
  if(r.points!=null)stat('Points change',fmt(r.points));
+ if(r.buy!=null)stat('Institutional buy (₹ crore)',fmt(r.buy));
+ if(r.sell!=null)stat('Institutional sell (₹ crore)',fmt(r.sell));
+ if(r.open!=null)stat('Open',fmt(r.open));if(r.high!=null)stat('High',fmt(r.high));if(r.low!=null)stat('Low',fmt(r.low));
+ if(r.previous_close!=null)stat('Previous close',fmt(r.previous_close));if(r.open_interest!=null)stat('Open interest (provider units)',fmt(r.open_interest));
+ if(r.inventory_change!=null)stat('Weekly inventory change (million bbl)',fmt(r.inventory_change));
  if(r.crosscheck_pct!=null)stat('Secondary difference',pct(r.crosscheck_pct));
  b.append(grid);
  const meta=el('div','meta');function line(k,v){const x=el('div');x.append(el('span','',k+': '),document.createTextNode(v));meta.append(x)}
  line('Observation',dateText(r.observation));if(r.quote_timestamp)line('Provider quote timestamp',dateText(r.quote_timestamp));line('Status',r.status);
  if(r.history_basis)line('Historical basis',r.history_basis);if(r.description)line('Instrument',r.description);
- if(r.series)line('Exchange series',r.series);if(r.price==null)line('Availability','No price reported');
- b.append(meta);const url=onlySafe(r.source);if(url){const a=el('a','source','View source ↗');a.href=url;a.target='_blank';a.rel='noopener noreferrer';b.append(a)}
+ if(r.series)line('Exchange series',r.series);if(r.expiry)line('Contract expiry',r.expiry);if(r.price==null)line('Availability','No price reported');
+ b.append(meta);const url=onlySafe(r.source);if(url){const a=el('a','source','View source ↗');a.href=url;a.target='_blank';a.rel='noopener noreferrer';b.append(a)} const cross=onlySafe(r.crosscheck_source);if(cross){const a=el('a','source','Cross-check source ↗');a.href=cross;a.target='_blank';a.rel='noopener noreferrer';b.append(a)}
  $('detail').showModal();
 }
 $('closeDetail').onclick=()=>$('detail').close();$('detail').addEventListener('click',e=>{if(e.target===$('detail'))$('detail').close()});
@@ -124,6 +130,7 @@ $('collapse').onclick=()=>{for(const d of $('markets').querySelectorAll('details
 $('reload').onclick=()=>{const u=new URL(location.href);u.searchParams.set('refresh',Date.now());location.replace(u.href)};
 function extra(title,body){const d=el('details','category');d.append(summary(title,el('span','count')),body);$('extras').append(d)}
 const news=el('div','body');for(const r of data.news){const n=el('div','news-row');const a=el('a','',r.title);const url=onlySafe(r.link);if(url){a.href=url;a.target='_blank';a.rel='noopener noreferrer'}n.append(a,el('small','',r.source+' · '+r.date));news.append(n)}extra('News · '+data.news.length,news);
+const calendar=el('div','body');for(const e of data.events||[]){const n=el('div','news-row');const a=el('a','',e.title);const url=onlySafe(e.link);if(url){a.href=url;a.target='_blank';a.rel='noopener noreferrer'}n.append(a,el('small','',dateText(e.date)+' · '+e.source+(e.description?' · '+e.description:'')));calendar.append(n)}if(!data.events?.length)calendar.append(el('p','muted','No verified upcoming releases retrieved.'));extra('Upcoming economic & earnings events · '+(data.events||[]).length,calendar);
 const audit=el('div','body');for(const r of data.audit){const n=el('div','audit-row');n.append(el('b','',r.module+' · '+r.status),el('small','',r.detail));audit.append(n)}extra('Data coverage & limitations',audit);
 apply();
 </script>
