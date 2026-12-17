@@ -28,9 +28,9 @@ jobs:
         run: python -m py_compile bgfis/pipeline.py
       - name: Collect and validate dated observations
         env:
-          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
-          EIA_API_KEY: ${{ secrets.EIA_API_KEY }}
-          COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
+          FRED_API_KEY: ${{ secrets.FRED }}
+          EIA_API_KEY: ${{ secrets.EIA }}
+          COINGECKO_API_KEY: ${{ secrets.COINGECKO }}
         run: python bgfis/pipeline.py
       - name: Upload downloadable dashboard and audit
         if: always()
