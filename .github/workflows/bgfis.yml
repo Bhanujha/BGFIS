@@ -30,7 +30,7 @@ jobs:
         env:
           FRED_API_KEY: ${{ secrets.FRED }}
           EIA_API_KEY: ${{ secrets.EIA }}
-          COINGECKO_API_KEY: ${{ secrets.COINGECKO }}
+          COINGECKO_API_KEY: ${{ secrets.GECKO }}
         run: python bgfis/pipeline.py
       - name: Upload downloadable dashboard and audit
         if: always()
