@@ -31,9 +31,9 @@ GROUPS = {
 LABELS = {"^GSPC":"S&P 500","^DJI":"Dow Jones","^IXIC":"Nasdaq Composite","^RUT":"Russell 2000","^N225":"Nikkei 225","^HSI":"Hang Seng","^FTSE":"FTSE 100","^GDAXI":"DAX","^FCHI":"CAC 40","^KS11":"KOSPI","^TWII":"TAIEX","^AXJO":"ASX 200","^VIX":"CBOE VIX","GC=F":"Gold","SI=F":"Silver","CL=F":"WTI","BZ=F":"Brent","NG=F":"Natural gas","HG=F":"Copper","INR=X":"USD/INR","DX-Y.NYB":"Dollar Index"}
 FRED = {"DGS2":"US 2Y yield","DGS10":"US 10Y yield","DGS30":"US 30Y yield","BAMLH0A0HYM2":"US high-yield credit spread","BAMLC0A0CM":"US investment-grade credit spread","DFF":"Effective Fed funds rate","CPIAUCSL":"US CPI index","UNRATE":"US unemployment rate","GDP":"US nominal GDP, USD billions","SP500":"S&P 500","DJIA":"Dow Jones","NASDAQCOM":"Nasdaq Composite","VIXCLS":"CBOE VIX","DEXINUS":"USD/INR","DEXUSEU":"EUR/USD","DEXUSUK":"GBP/USD","DEXJPUS":"USD/JPY","DCOILWTICO":"WTI spot, USD/bbl","DCOILBRENTEU":"Brent spot, USD/bbl","DHHNGSP":"Henry Hub spot, USD/MMBtu"}
 
-def fetch(url, timeout=18, http1=False):
+def fetch(url, timeout=18, http1=False, agent=None):
     # curl has consistent TLS/redirect handling on GitHub's Linux runner.
-    p = subprocess.run(["curl","--fail","--silent","--show-error","--location","--max-time",str(timeout)] + (["--http1.1"] if http1 else []) + [url],capture_output=True,timeout=timeout+3)
+    p = subprocess.run(["curl","--fail","--silent","--show-error","--location","--max-time",str(timeout)] + (["--http1.1"] if http1 else []) + (["--user-agent",agent] if agent else []) + [url],capture_output=True,timeout=timeout+3)
     if p.returncode: raise ValueError("HTTP/transport failure ("+str(p.returncode)+")")
     return p.stdout.decode("utf-8-sig")
 
@@ -114,7 +114,7 @@ def yahoo_one(item):
     for host in ("query1.finance.yahoo.com","query2.finance.yahoo.com"):
         url=f"https://{host}/v8/finance/chart/{quote(symbol,safe='')}?range=3mo&interval=1d"
         try:
-            obj=json.loads(fetch(url,12))["chart"]["result"][0]
+            obj=json.loads(fetch(url,12,agent="Mozilla/5.0"))["chart"]["result"][0]
             meta=obj["meta"]; dates=obj["timestamp"]; q=obj["indicators"]["quote"][0]
             bars=[(datetime.fromtimestamp(t,timezone.utc),float(c),v) for t,c,v in zip(dates,q["close"],q["volume"]) if c is not None and math.isfinite(c)]
             if len(bars)<2: raise ValueError("insufficient dated bars")
