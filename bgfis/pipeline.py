@@ -31,10 +31,9 @@ GROUPS = {
 LABELS = {"^GSPC":"S&P 500","^DJI":"Dow Jones","^IXIC":"Nasdaq Composite","^RUT":"Russell 2000","^N225":"Nikkei 225","^HSI":"Hang Seng","^FTSE":"FTSE 100","^GDAXI":"DAX","^FCHI":"CAC 40","^KS11":"KOSPI","^TWII":"TAIEX","^AXJO":"ASX 200","^VIX":"CBOE VIX","GC=F":"Gold","SI=F":"Silver","CL=F":"WTI","BZ=F":"Brent","NG=F":"Natural gas","HG=F":"Copper","INR=X":"USD/INR","DX-Y.NYB":"Dollar Index"}
 FRED = {"DGS2":"US 2Y yield","DGS10":"US 10Y yield","DGS30":"US 30Y yield","BAMLH0A0HYM2":"US high-yield credit spread","BAMLC0A0CM":"US investment-grade credit spread","DFF":"Effective Fed funds rate","CPIAUCSL":"US CPI index","UNRATE":"US unemployment rate","GDP":"US nominal GDP, USD billions","SP500":"S&P 500","DJIA":"Dow Jones","NASDAQCOM":"Nasdaq Composite","VIXCLS":"CBOE VIX","DEXINUS":"USD/INR","DEXUSEU":"EUR/USD","DEXUSUK":"GBP/USD","DEXJPUS":"USD/JPY","DCOILWTICO":"WTI spot, USD/bbl","DCOILBRENTEU":"Brent spot, USD/bbl","DHHNGSP":"Henry Hub spot, USD/MMBtu"}
 
-def fetch(url, timeout=18):
+def fetch(url, timeout=18, http1=False):
     # curl has consistent TLS/redirect handling on GitHub's Linux runner.
-    p = subprocess.run(["curl","--fail","--silent","--show-error","--location","--max-time",str(timeout),
-         "--user-agent","BGFIS/2.1 personal research dashboard",url],capture_output=True,timeout=timeout+3)
+    p = subprocess.run(["curl","--fail","--silent","--show-error","--location","--max-time",str(timeout)] + (["--http1.1"] if http1 else []) + [url],capture_output=True,timeout=timeout+3)
     if p.returncode: raise ValueError("HTTP/transport failure ("+str(p.returncode)+")")
     return p.stdout.decode("utf-8-sig")
 
@@ -89,8 +88,8 @@ def nse_stocks():
     members={}
     for url in ("https://archives.nseindia.com/content/indices/ind_nifty500list.csv","https://www.niftyindices.com/IndexConstituent/ind_nifty500list.csv","https://nsearchives.nseindia.com/content/indices/ind_nifty500list.csv"):
         try:
-            data=table(fetch(url,12),["Symbol","Industry"])
-            members={r["Symbol"]:r["Industry"] for r in data if r["Symbol"]}
+            data=table(fetch(url,12),["Symbol","Industry","Series"])
+            members={(r["Symbol"],r["Series"]):r["Industry"] for r in data if r["Symbol"]}
             if not 490<=len(members)<=510: raise ValueError("membership outside expected range")
             audit("Nifty 500 membership","official",f"{len(members)} symbols; {url}; current membership only")
             break
@@ -102,11 +101,11 @@ def nse_stocks():
         advance=sum(num(r["CLOSE_PRICE"])>num(r["PREV_CLOSE"]) for r in equities)
         decline=sum(num(r["CLOSE_PRICE"])<num(r["PREV_CLOSE"]) for r in equities)
         audit("NSE EQ breadth","official",f"{day}: {advance} advances / {decline} declines / {len(equities)-advance-decline} flat; exchange EQ series")
-        selected=[r for r in equities if r["SYMBOL"] in members] if members else sorted(equities,key=lambda r:abs(ret(num(r["CLOSE_PRICE"]),num(r["PREV_CLOSE"]))),reverse=True)[:60]
+        selected=[r for r in data if (r["SYMBOL"],r["SERIES"]) in members and num(r["CLOSE_PRICE"]) and num(r["PREV_CLOSE"])] if members else sorted(equities,key=lambda r:abs(ret(num(r["CLOSE_PRICE"]),num(r["PREV_CLOSE"]))),reverse=True)[:60]
         for r in selected:
             c,p=num(r["CLOSE_PRICE"]),num(r["PREV_CLOSE"])
-            record("India stocks / "+members.get(r["SYMBOL"],"EQ movers (not Nifty 500)"),r["SYMBOL"],c,ret(c,p),day,url,
-                   "Official dated NSE close" if day==TODAY else "Official prior-session NSE close",volume=num(r["TTL_TRD_QNTY"]),turnover_lacs=num(r.get("TURNOVER_LACS")))
+            record("India stocks / "+members.get((r["SYMBOL"],r["SERIES"]),"EQ movers (not Nifty 500)"),r["SYMBOL"],c,ret(c,p),day,url,
+                   "Official dated NSE close" if day==TODAY else "Official prior-session NSE close",volume=num(r["TTL_TRD_QNTY"]),series=r["SERIES"],turnover_lacs=num(r.get("TURNOVER_LACS")))
         audit("NSE stocks","official",f"{len(selected)} displayed of {len(equities)} EQ records; {day}; membership coverage {len(selected) if members else 0}/{len(members) or 500}")
     except Exception as e: audit("NSE stocks","missing",e)
 
@@ -141,7 +140,7 @@ def fred_one(item):
     series,label=item
     url="https://fred.stlouisfed.org/graph/fredgraph.csv?id="+series
     try:
-        d=table(fetch(url,20),[series]); dates=[(r.get("observation_date") or r.get("DATE"),num(r[series])) for r in d]; good=[(a,b) for a,b in dates if a and b is not None]
+        d=table(fetch(url,20,http1=True),[series]); dates=[(r.get("observation_date") or r.get("DATE"),num(r[series])) for r in d]; good=[(a,b) for a,b in dates if a and b is not None]
         if not good: raise ValueError("no observations")
         date,p=good[-1]
         if date>TODAY.isoformat(): raise ValueError("future observation")
@@ -156,7 +155,42 @@ def fred(smoke=False):
         for r in pool.map(fred_one,items):
             if isinstance(r,dict): ROWS.append(r)
             else: audit("FRED "+r[0],"missing",r[1])
-    audit("FRED","released data",f"{sum(r['group']=='Official macro / FRED' for r in ROWS)}/{len(items)} series")
+    audit("FRED","released data" if any(r["group"]=="Official macro / FRED" for r in ROWS) else "missing",f"{sum(r['group']=='Official macro / FRED' for r in ROWS)}/{len(items)} series")
+
+def treasury():
+    url="https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value="+str(TODAY.year)
+    try:
+        root=ET.fromstring(fetch(url,20))
+        series=[]
+        for props in root.findall(".//{http://schemas.microsoft.com/ado/2007/08/dataservices/metadata}properties"):
+            row={x.tag.split("}")[-1]:x.text for x in props}
+            date=(row.get("NEW_DATE") or "")[:10]
+            if date and date<=TODAY.isoformat(): series.append((date,row))
+        series.sort(key=lambda row:row[0])
+        if not series: raise ValueError("No dated curve")
+        date,row=series[-1]
+        previous=series[-2][1] if len(series)>1 else {}
+        for key,label in [("BC_1MONTH","1M"),("BC_3MONTH","3M"),("BC_6MONTH","6M"),("BC_1YEAR","1Y"),("BC_2YEAR","2Y"),("BC_3YEAR","3Y"),("BC_5YEAR","5Y"),("BC_7YEAR","7Y"),("BC_10YEAR","10Y"),("BC_20YEAR","20Y"),("BC_30YEAR","30Y")]:
+            v=num(row.get(key)); prev=num(previous.get(key))
+            record("US Treasury yield curve",label,v,None,date,url,"Official daily par yield",unit="%",change_bp=(v-prev)*100 if v is not None and prev is not None else None)
+        audit("US Treasury","official",f"{date}: {sum(r['group']=='US Treasury yield curve' for r in ROWS)} maturity points")
+    except Exception as e: audit("US Treasury","missing",e)
+
+def fii_dii():
+    url="https://www.nseindia.com/api/fiidiiTradeReact"
+    try:
+        d=json.loads(fetch(url,15))
+        n=0
+        for r in d:
+            date=datetime.strptime(r["date"],"%d-%b-%Y").date()
+            if date>TODAY: continue
+            value=num(r["netValue"])
+            if value is None: continue
+            record("India institutional flow",r["category"],value,None,date,url,"Official provisional cash-market net flow",unit="INR crore",buy=num(r.get("buyValue")),sell=num(r.get("sellValue")))
+            n+=1
+        if not n: raise ValueError("No dated institutional flows")
+        audit("FII/DII","official",f"{n} reported categories")
+    except Exception as e: audit("FII/DII","missing",e)
 
 def crypto():
     url="https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&per_page=100&page=1&price_change_percentage=7d%2C30d"
@@ -223,6 +257,14 @@ def render(out):
     page.append(f'<h1>BGFIS · Global markets</h1><p>Collected {esc(NOW.astimezone(IST).isoformat())}. {len(ROWS)} observations. Each tile has its own date; provider bars may be partial. Official NSE records are not automatically second-source verified.</p>')
     page.append('<nav><a href="#audit">Coverage audit</a><a href="#news">News</a><a href="https://www.tradingview.com/heatmap/stock/?market=india">India heatmap</a><a href="https://www.tradingview.com/heatmap/stock/?market=america">US heatmap</a><a href="https://www.tradingview.com/markets/indices/">Global indices</a><a href="https://www.tradingview.com/economic-calendar/">Calendar</a></nav><input id="filter" placeholder="Filter markets or securities" aria-label="Filter markets or securities">')
     groups=sorted({r["group"] for r in ROWS})
+    curve=[r for r in ROWS if r["group"]=="US Treasury yield curve"]
+    y2=next((r["price"] for r in curve if r["symbol"]=="2Y"),None)
+    y10=next((r["price"] for r in curve if r["symbol"]=="10Y"),None)
+    if y2 is not None and y10 is not None:
+        page.append(f'<h2>US yield curve: 10Y − 2Y = {(y10-y2)*100:+.1f} bp</h2><p>Official Treasury date {esc(curve[0]["observation"])}</p>')
+        maximum=max(r["price"] for r in curve)
+        for r in curve:
+            page.append(f'<div style="display:flex;align-items:center;gap:8px;margin:5px 0"><span style="width:45px">{esc(r["symbol"])}</span><div style="height:16px;width:{r["price"]/maximum*70:.1f}%;background:#5588b4;border-radius:4px"></div><b>{r["price"]:.2f}%</b></div>')
     for g in groups:
         rows=sorted([r for r in ROWS if r["group"]==g],key=lambda r:r["daily"] if r["daily"] is not None else -1e10,reverse=True)
         page.append(f'<section><h2>{esc(g)} · {len(rows)}</h2><div class="grid">'+''.join(tile(r) for r in rows)+'</div></section>')
@@ -234,10 +276,10 @@ def render(out):
 def main():
     p=argparse.ArgumentParser(); p.add_argument("--smoke",action="store_true"); p.add_argument("--out",type=Path,default=ROOT/"output"); p.add_argument("--history",type=Path,default=ROOT/"history"); args=p.parse_args()
     args.out.mkdir(parents=True,exist_ok=True); args.history.mkdir(parents=True,exist_ok=True)
-    nse_indices(); nse_stocks(); global_assets(args.smoke); fred(args.smoke); crypto(); news()
+    nse_indices(); nse_stocks(); global_assets(args.smoke); fred(args.smoke); treasury(); fii_dii(); crypto(); news()
     if not args.smoke: crosschecks()
     history_returns(args.history)
-    for module in ("MCX contract prices","FII/DII official flows","GIFT Nifty","Non-US sovereign curves","Full foreign constituents / sector indices","Oil inventory series","Economic / earnings calendar"):
+    for module in ("MCX contract prices","GIFT Nifty","Non-US sovereign curves","Full foreign constituents / sector indices","Oil inventory series","Economic / earnings calendar"):
         audit(module,"not implemented","Requires additional validated provider/adapter")
     payload=dict(collected_at=NOW.isoformat(),rows=ROWS,audit=AUDIT,news=NEWS)
     (args.out/"snapshot.json").write_text(json.dumps(payload,ensure_ascii=False,allow_nan=False),encoding="utf-8")
