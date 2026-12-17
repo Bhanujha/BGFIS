@@ -6,19 +6,23 @@ from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 import xml.etree.ElementTree as ET
+from html.parser import HTMLParser
 
 IST = ZoneInfo("Asia/Kolkata")
 ROOT = Path(__file__).resolve().parent.parent
 ARCHIVE = "https://archives.nseindia.com"
 NOW = datetime.now(timezone.utc)
 TODAY = NOW.astimezone(IST).date()
-ROWS, AUDIT, NEWS = [], [], []
+ROWS, AUDIT, NEWS, EVENTS = [], [], [], []
 GROUPS = {
  "Americas": "^GSPC ^DJI ^IXIC ^RUT ^GSPTSE ^BVSP ^MXX",
  "Europe": "^FTSE ^GDAXI ^FCHI ^STOXX50E ^SSMI ^IBEX ^AEX",
  "Asia-Pacific": "^N225 ^HSI 000001.SS 399001.SZ ^KS11 ^TWII ^AXJO ^STI ^JKSE ^NZ50",
  "Middle East / Africa": "^TASI.SR ^TA125.TA ^JN0U.JO",
  "US sector ETF proxies": "XLK XLF XLE XLV XLI XLP XLY XLU XLB XLRE XLC",
+ "Europe sector ETF proxies": "EXV1.DE EXV3.DE EXV4.DE EXV5.DE EXV6.DE EXV7.DE EXV8.DE EXV9.DE EXH1.DE EXH2.DE EXH3.DE EXH4.DE EXH5.DE",
+ "Japan sector ETF proxies": "1617.T 1618.T 1619.T 1620.T 1621.T 1622.T 1623.T 1624.T 1625.T 1626.T 1627.T 1628.T 1629.T 1630.T 1631.T 1632.T 1633.T",
+ "Hong Kong thematic ETF proxies": "3033.HK",
  "US leading stocks": "AAPL MSFT NVDA AMZN GOOGL META JPM XOM JNJ WMT",
  "Europe leading stocks": "ASML.AS SAP.DE NESN.SW MC.PA SHEL.L",
  "Asia leading stocks": "7203.T 005930.KS 2330.TW 0700.HK 9988.HK",
@@ -111,7 +115,7 @@ def nse_stocks():
         audit("NSE stocks","official",f"{len(selected)} displayed of {len(equities)} EQ records; {day}; membership coverage {len(selected) if members else 0}/{len(members) or 500}")
     except Exception as e: audit("NSE stocks","missing",e)
 
-def yahoo_one(item):
+def yahoo_one(item, target_date=None):
     group,symbol=item
     for host in ("query1.finance.yahoo.com","query2.finance.yahoo.com"):
         url=f"https://{host}/v8/finance/chart/{quote(symbol,safe='')}?range=3mo&interval=1d"
@@ -120,10 +124,14 @@ def yahoo_one(item):
             meta=obj["meta"]; dates=obj["timestamp"]; q=obj["indicators"]["quote"][0]
             bars=[(datetime.fromtimestamp(t,timezone.utc),float(c),v) for t,c,v in zip(dates,q["close"],q["volume"]) if c is not None and math.isfinite(c)]
             if len(bars)<2: raise ValueError("insufficient dated bars")
-            t,c,v=bars[-1]; local=ZoneInfo(meta.get("exchangeTimezoneName","UTC"))
+            local=ZoneInfo(meta.get("exchangeTimezoneName","UTC"))
+            if target_date:
+                bars=[b for b in bars if b[0].astimezone(local).date().isoformat()<=target_date]
+                if len(bars)<2: continue
+            t,c,v=bars[-1]
             obs=t.astimezone(local).date()
             if obs>TODAY+timedelta(days=1): raise ValueError("future observation")
-            return dict(group=group,symbol=LABELS.get(symbol,symbol),price=c,daily=ret(c,bars[-2][1]),weekly=ret(c,bars[-6][1]) if len(bars)>=6 else None,monthly=ret(c,bars[-22][1]) if len(bars)>=22 else None,volume=v,observation=str(obs),source=url,status="Provider daily bar; may be partial/delayed; not official close",ticker=symbol,currency=meta.get("currency"),quote_timestamp=datetime.fromtimestamp(meta["regularMarketTime"],timezone.utc).isoformat() if meta.get("regularMarketTime") else None)
+            return dict(group=group,symbol=LABELS.get(symbol,symbol),price=c,daily=ret(c,bars[-2][1]),weekly=ret(c,bars[-6][1]) if len(bars)>=6 else None,monthly=ret(c,bars[-22][1]) if len(bars)>=22 else None,volume=v,observation=str(obs),source=url,status="Provider daily bar; may be partial/delayed; not official close",ticker=symbol,currency=meta.get("currency"),provider_name=meta.get("longName"),quote_timestamp=datetime.fromtimestamp(meta["regularMarketTime"],timezone.utc).isoformat() if meta.get("regularMarketTime") and not target_date else None)
         except Exception: pass
     return None
 
@@ -179,20 +187,161 @@ def treasury():
     except Exception as e: audit("US Treasury","missing",e)
 
 def fii_dii():
-    url="https://www.nseindia.com/api/fiidiiTradeReact"
+    errors=[]
+    for url in ("https://www.nseindia.in/api/fiidiiTradeReact","https://www.nseindia.com/api/fiidiiTradeReact"):
+        try:
+            d=json.loads(fetch(url,15,http1=True,agent="Mozilla/5.0"))
+            valid=[]
+            for r in d:
+                date=datetime.strptime(r["date"],"%d-%b-%Y").date()
+                value,buy,sell=(num(r[k]) for k in ("netValue","buyValue","sellValue"))
+                if date>TODAY or None in (value,buy,sell) or abs(buy-sell-value)>.03: continue
+                valid.append((r["category"],value,buy,sell,date))
+            if len(valid)<2: raise ValueError("Incomplete dated flow categories")
+            for symbol,value,buy,sell,date in valid:
+                record("India institutional flow",symbol,value,None,date,url,"Official provisional cash-market net flow; not FPI settlement flows",unit="INR crore",buy=buy,sell=sell)
+            audit("FII/DII","official",f"{len(valid)} categories; {valid[0][-1]}; net=buy−sell validated")
+            return
+        except Exception as e: errors.append(str(e))
+    audit("FII/DII","missing","; ".join(errors))
+
+def mcx():
+    names={"GOLD":("Gold","INR/10 g"),"SILVER":("Silver","INR/kg"),"CRUDEOIL":("Crude oil","INR/barrel"),"NATURALGAS":("Natural gas","INR/MMBtu"),"COPPER":("Copper","INR/kg"),"ZINC":("Zinc","INR/kg"),"ALUMINIUM":("Aluminium","INR/kg"),"LEAD":("Lead","INR/kg"),"NICKEL":("Nickel","INR/kg")}
+    errors=[]
+    # The public secondary archive republishes exchange bhavcopies. At 16:30 IST MCX is still trading,
+    # so only use prior dated completed-session files, never relabel as live quotes.
+    for off in range(1,6):
+        date=TODAY-timedelta(days=off)
+        if date.weekday()>=5: continue
+        url=f"https://mtf.trading/api/v1/mcx?date={date}&instr=FUTCOM&format=csv&limit=100000"
+        try:
+            d=table(fetch(url,15,http1=True,agent="Mozilla/5.0"),["Date","Symbol","InstrumentName","ExpiryDate","Close","PreviousClose","Volume","OpenInterest"])
+            if not d or {r["Date"] for r in d}!={date.isoformat()}: raise ValueError("Missing or mismatched archive date")
+            found=0
+            for symbol,(name,unit) in names.items():
+                candidates=[]
+                for r in d:
+                    if r["Symbol"]!=symbol or r["InstrumentName"]!="FUTCOM": continue
+                    expiry=datetime.strptime(r["ExpiryDate"],"%d%b%Y").date()
+                    if expiry<date or not num(r["Close"]) or not num(r["PreviousClose"]) or not num(r["Volume"]): continue
+                    candidates.append((expiry,r))
+                if not candidates: continue
+                expiry,r=min(candidates,key=lambda x:x[0])
+                c,prev=num(r["Close"]),num(r["PreviousClose"])
+                record("MCX futures",name,c,ret(c,prev),date,url,"Secondary MCX bhavcopy archive; prior completed session; nearest traded standard futures, not live",unit=unit,ticker=symbol,expiry=str(expiry),open=num(r.get("Open")),high=num(r.get("High")),low=num(r.get("Low")),previous_close=prev,volume=num(r["Volume"]),open_interest=num(r["OpenInterest"]))
+                found+=1
+            if not found: raise ValueError("No traded standard futures")
+            audit("MCX contract prices","provider",f"{found}/{len(names)} standard contracts; {date}; secondary archive only, primary direct feed not verified")
+            return
+        except Exception as e: errors.append(str(e))
+    audit("MCX contract prices","missing","No recent valid secondary bhavcopy; "+"; ".join(errors))
+
+def gift_nifty():
+    url="https://www.niftytrader.in/gift-nifty-live"
     try:
-        d=json.loads(fetch(url,15))
+        page=fetch(url,20,http1=True,agent="Mozilla/5.0")
+        m=re.search(r'<script[^>]*id="__NEXT_DATA__"[^>]*>(.*?)</script>',page,re.S)
+        if not m: raise ValueError("No public futures table payload")
+        rows=json.loads(m.group(1))["props"]["pageProps"]["initialTableData"]
+        valid=[]
+        for r in rows:
+            if r.get("symbol_name")!="NIFTY" or not str(r.get("trading_symbol","")).endswith("FUT"): continue
+            expiry=datetime.fromisoformat(r["expiry"]).date()
+            stamp=datetime.fromisoformat(r["created_at"][:10]+"T"+r["time"]).replace(tzinfo=IST)
+            price,prev=num(r["last_price"]),num(r["prev_close"])
+            if expiry<stamp.date() or stamp.astimezone(timezone.utc)>NOW+timedelta(minutes=2) or stamp.date()<TODAY-timedelta(days=5) or not price or not prev: continue
+            valid.append((expiry,stamp,r,price,prev))
+        if not valid: raise ValueError("No recent valid timestamped NIFTY futures")
+        expiry,stamp,r,price,prev=min(valid,key=lambda x:x[0])
+        record("GIFT Nifty futures","GIFT Nifty (near month)",price,ret(price,prev),stamp.isoformat(),url,"Secondary provider contract table timestamp (IST); may be delayed/partial; not official NSE IX settlement",unit="index points (USD contract)",ticker=r["trading_symbol"],expiry=str(expiry),quote_timestamp=stamp.isoformat(),previous_close=prev,open=num(r.get("open")),high=num(r.get("high")),low=num(r.get("low")),volume=num(r.get("valume")),open_interest=num(r.get("oi")))
+        audit("GIFT Nifty","provider",f"{stamp.isoformat()}; expiry {expiry}; secondary contract table; official quote not independently matched")
+    except Exception as e: audit("GIFT Nifty","missing",e)
+
+class RowsParser(HTMLParser):
+    def __init__(self):super().__init__();self.rows=[];self.r=[];self.c="";self.incell=False
+    def handle_starttag(self,t,a):
+        if t=="tr":self.r=[]
+        if t in ("td","th"):self.incell=True;self.c=""
+    def handle_data(self,d):
+        if self.incell:self.c+=d
+    def handle_endtag(self,t):
+        if t in ("td","th") and self.incell:self.r.append(self.c.strip());self.incell=False
+        if t=="tr" and self.r:self.rows.append(self.r[:])
+
+def oil_inventory():
+    url="https://www.eia.gov/dnav/pet/hist/LeafHandler.ashx?n=PET&s=WCESTUS1&f=W"
+    try:
+        parser=RowsParser();parser.feed(fetch(url,20,http1=True,agent="Mozilla/5.0"))
+        observations=[]
+        for r in parser.rows:
+            if not r or not re.fullmatch(r"\d{4}-[A-Za-z]{3}",r[0]): continue
+            for day,value in zip(r[1::2],r[2::2]):
+                if not re.fullmatch(r"\d{2}/\d{2}",day) or num(value) is None: continue
+                date=datetime.strptime(r[0][:4]+"/"+day,"%Y/%m/%d").date()
+                if date<=TODAY: observations.append((date,num(value)))
+        observations.sort()
+        if len(observations)<2: raise ValueError("No dated inventory figures")
+        date,p=observations[-1];prev=observations[-2][1]
+        record("Energy inventories","US commercial crude stocks",p/1000,ret(p,prev),date,url,"Official EIA weekly release; week ending; change vs prior week",unit="million barrels",inventory_change=(p-prev)/1000)
+        audit("Oil inventory series","official",f"Week ending {date}; change {(p-prev)/1000:+.3f}m barrels")
+    except Exception as e: audit("Oil inventory series","missing",e)
+
+def economic_calendar():
+    url="https://www.bls.gov/schedule/news_release/bls.ics"
+    try:
+        raw=fetch(url,20,http1=True,agent="Mozilla/5.0")
+        if "BEGIN:VCALENDAR" not in raw: raise ValueError("Not an iCalendar feed")
+        raw=re.sub(r"\r?\n[ \t]","",raw)
+        for event in re.findall(r"BEGIN:VEVENT(.*?)END:VEVENT",raw,re.S):
+            start=re.search(r"(?m)^DTSTART(?:;TZID=([^:]+))?:([^\r\n]+)",event)
+            title=re.search(r"(?m)^SUMMARY:([^\r\n]+)",event)
+            if not start or not title: continue
+            zone,stamp=start.groups()
+            if not re.fullmatch(r"\d{8}T\d{6}Z?",stamp): continue
+            if stamp.endswith("Z"):dt=datetime.strptime(stamp,"%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+            elif zone in ("US-Eastern","America/New_York","US/Eastern"):dt=datetime.strptime(stamp,"%Y%m%dT%H%M%S").replace(tzinfo=ZoneInfo("America/New_York"))
+            else: continue
+            if NOW<=dt<=NOW+timedelta(days=45):
+                EVENTS.append(dict(source="US Bureau of Labor Statistics",title=title.group(1).replace("\\, ",", ").replace("\\, ",", "),date=dt.isoformat(),link=url))
+        EVENTS.sort(key=lambda x:x["date"])
+        audit("Economic calendar (US BLS)","official",f"{len(EVENTS)} upcoming timed releases in next 45 days; published calendar, subject to revisions")
+    except Exception as e: audit("Economic calendar (US BLS)","missing",e)
+
+def earnings_calendar():
+    url="https://www.nseindia.in/api/event-calendar?index=equities"
+    try:
+        data=json.loads(fetch(url,20,http1=True,agent="Mozilla/5.0"))
         n=0
-        for r in d:
+        for r in data:
+            purpose=str(r.get("purpose",""))
+            if "financial results" not in purpose.lower():continue
             date=datetime.strptime(r["date"],"%d-%b-%Y").date()
-            if date>TODAY: continue
-            value=num(r["netValue"])
-            if value is None: continue
-            record("India institutional flow",r["category"],value,None,date,url,"Official provisional cash-market net flow",unit="INR crore",buy=num(r.get("buyValue")),sell=num(r.get("sellValue")))
+            if not TODAY<=date<=TODAY+timedelta(days=45):continue
+            EVENTS.append(dict(source="NSE board meeting calendar",title=r["company"]+" · "+purpose,date=date.isoformat(),link=url,description="Board meeting date, release time not verified"))
             n+=1
-        if not n: raise ValueError("No dated institutional flows")
-        audit("FII/DII","official",f"{n} reported categories")
-    except Exception as e: audit("FII/DII","missing",e)
+        EVENTS.sort(key=lambda x:x["date"])
+        audit("Indian earnings calendar","official",f"{n} upcoming financial-results board meeting dates; announcement time unavailable")
+    except Exception as e:audit("Indian earnings calendar","missing",e)
+
+def bea_calendar():
+    url="https://www.bea.gov/news/schedule"
+    try:
+        p=RowsParser();p.feed(fetch(url,20,http1=True,agent="Mozilla/5.0"))
+        year=None;n=0
+        for r in p.rows:
+            if not r:continue
+            m=re.fullmatch(r"Year (\d{4})",r[0])
+            if m:year=m.group(1);continue
+            if not year or len(r)<3:continue
+            m=re.match(r"([A-Za-z]+ \d+)",r[0])
+            if not m:continue
+            date=datetime.strptime(year+" "+m.group(1),"%Y %B %d").date()
+            if TODAY<=date<=TODAY+timedelta(days=45):
+                EVENTS.append(dict(source="US Bureau of Economic Analysis",title=r[2],date=date.isoformat(),link=url,description="Published BEA date; timezone not independently verified for displayed time"))
+                n+=1
+        EVENTS.sort(key=lambda x:x["date"])
+        audit("Economic calendar (US BEA)","official",f"{n} upcoming releases; dates only")
+    except Exception as e:audit("Economic calendar (US BEA)","missing",e)
 
 def crypto():
     url="https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&per_page=100&page=1&price_change_percentage=7d%2C30d"
@@ -224,13 +373,26 @@ def crosschecks():
     names={"Nifty 50":"^NSEI","Nifty Bank":"^NSEBANK","India VIX":"^INDIAVIX"}
     official=[r for r in ROWS if r["group"]=="India indices" and r["symbol"] in names]
     for r in official:
-        other=yahoo_one(("India cross-check",names[r["symbol"]]))
+        other=yahoo_one(("India cross-check",names[r["symbol"]]),r["observation"])
         if other and r["observation"]==other["observation"]:
             delta=abs(ret(other["price"],r["price"]))
             r["crosscheck_pct"]=delta
+            r["crosscheck_source"]=other["source"]
             r["status"]+="; secondary match" if delta<=.1 else "; secondary discrepancy"
             audit(r["symbol"]+" cross-check","match" if delta<=.1 else "discrepancy",f"{delta:.3f}% difference")
         else: audit(r["symbol"]+" cross-check","not matched","Secondary same-date quote unavailable")
+
+    benchmarks={"S&P 500","Dow Jones","Nasdaq Composite","CBOE VIX"}
+    for official_row in [r for r in ROWS if r["group"]=="Official macro / FRED" and r["symbol"] in benchmarks]:
+        candidates=[r for r in ROWS if r.get("ticker") and r["symbol"]==official_row["symbol"] and r["observation"]==official_row["observation"]]
+        if not candidates:
+            audit(official_row["symbol"]+" feed cross-check","not matched","No same-date secondary value");continue
+        for r in candidates:
+            delta=abs(ret(r["price"],official_row["price"]))
+            r["crosscheck_pct"]=delta;r["crosscheck_source"]=official_row["source"]
+            r["status"]+="; same-date FRED match" if delta<=.1 else "; same-date FRED discrepancy"
+            audit(r["symbol"]+" feed cross-check","match" if delta<=.1 else "discrepancy",f"{r['observation']}: {delta:.3f}% difference; distribution feeds may share underlying index source")
+
 
 def history_returns(history):
     # Calculate 5/21 observed exchange sessions only when enough distinct dated snapshots exist.
@@ -249,6 +411,38 @@ def history_returns(history):
 
 # Readable labels are presentation-only; keep underlying identifiers and historical data intact.
 DISPLAY = {
+ "EXV1.DE":("Banks",None),
+ "EXV3.DE":("Technology",None),
+ "EXV4.DE":("Healthcare",None),
+ "EXV5.DE":("Autos & parts",None),
+ "EXV6.DE":("Basic resources",None),
+ "EXV7.DE":("Chemicals",None),
+ "EXV8.DE":("Construction & materials",None),
+ "EXV9.DE":("Travel & leisure",None),
+ "EXH1.DE":("Oil & gas",None),
+ "EXH2.DE":("Financial services",None),
+ "EXH3.DE":("Food & beverage",None),
+ "EXH4.DE":("Industrial goods & services",None),
+ "EXH5.DE":("Insurance",None),
+ "1617.T":("Foods",None),
+ "1618.T":("Energy resources",None),
+ "1619.T":("Construction & materials",None),
+ "1620.T":("Raw materials & chemicals",None),
+ "1621.T":("Pharmaceuticals",None),
+ "1622.T":("Autos & transport equipment",None),
+ "1623.T":("Steel & nonferrous metals",None),
+ "1624.T":("Machinery",None),
+ "1625.T":("Electric & precision instruments",None),
+ "1626.T":("IT & services",None),
+ "1627.T":("Electric power & gas",None),
+ "1628.T":("Transportation & logistics",None),
+ "1629.T":("Wholesale trade",None),
+ "1630.T":("Retail trade",None),
+ "1631.T":("Banks",None),
+ "1632.T":("Financials ex banks",None),
+ "1633.T":("Real estate",None),
+ "3033.HK":("Hang Seng technology",None),
+
  "CC=F":("Cocoa","USD/metric tonne"),"SB=F":("Sugar","US¢/lb"),"CT=F":("Cotton","US¢/lb"),
  "ZW=F":("Wheat","US¢/bushel"),"ZC=F":("Corn","US¢/bushel"),"ZS=F":("Soybeans","US¢/bushel"),"KC=F":("Coffee","US¢/lb"),
  "PL=F":("Platinum","USD/troy oz"),"PA=F":("Palladium","USD/troy oz"),
@@ -280,13 +474,14 @@ def render(out):
         if r.get("company_name"): d["description"]=r["company_name"]
         # The Yahoo USX code denotes US cents. Futures-specific descriptions retain contract units.
         d["display_unit"]=unit or r.get("currency") or r.get("unit") or ("INR" if r["group"].startswith("India stocks /") else "USD" if r["group"]=="Crypto (USD)" else "")
-        if r["group"].endswith("futures") and r["group"]!="Risk / index futures":
+        if r["group"].endswith("futures") and r["group"] not in ("Risk / index futures","MCX futures","GIFT Nifty futures"):
             d["description"]="Continuous/front contract futures feed; expiry may roll. Not spot or MCX."
-        if r["group"]=="US sector ETF proxies":
-            d["description"]="US sector ETF proxy, not the official sector index."
+        if "ETF proxies" in r["group"]:
+            d["description"]=(r.get("provider_name") or label)+"; ETF proxy, not the official sector index."
+            if ticker not in DISPLAY: d["display_name"]=r.get("provider_name") or label
         if r["group"]=="Crypto overview": d["display_unit"]="%" if "dominance" in r["symbol"] else "USD"
         rows.append(d)
-    payload=json.dumps(dict(collected_at=NOW.isoformat(),rows=rows,audit=AUDIT,news=NEWS),ensure_ascii=False,allow_nan=False)
+    payload=json.dumps(dict(collected_at=NOW.isoformat(),rows=rows,audit=AUDIT,news=NEWS,events=EVENTS),ensure_ascii=False,allow_nan=False)
     # Avoid script breakout even when feed strings contain HTML-like markup.
     payload=payload.replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
     template=(ROOT/"bgfis"/"dashboard.html").read_text(encoding="utf-8")
@@ -296,12 +491,12 @@ def render(out):
 def main():
     p=argparse.ArgumentParser(); p.add_argument("--smoke",action="store_true"); p.add_argument("--out",type=Path,default=ROOT/"output"); p.add_argument("--history",type=Path,default=ROOT/"history"); args=p.parse_args()
     args.out.mkdir(parents=True,exist_ok=True); args.history.mkdir(parents=True,exist_ok=True)
-    nse_indices(); nse_stocks(); global_assets(args.smoke); fred(args.smoke); treasury(); fii_dii(); crypto(); news()
+    nse_indices(); nse_stocks(); global_assets(args.smoke); fred(args.smoke); treasury(); fii_dii(); mcx(); gift_nifty(); crypto(); news(); oil_inventory(); economic_calendar(); earnings_calendar(); bea_calendar()
     if not args.smoke: crosschecks()
     history_returns(args.history)
-    for module in ("MCX contract prices","GIFT Nifty","Non-US sovereign curves","Full foreign constituents / sector indices","Oil inventory series","Economic / earnings calendar"):
+    for module in ("Non-US sovereign curves","Full foreign constituents / sector indices","Full global economic / company earnings calendar"):
         audit(module,"not implemented","Requires additional validated provider/adapter")
-    payload=dict(collected_at=NOW.isoformat(),rows=ROWS,audit=AUDIT,news=NEWS)
+    payload=dict(collected_at=NOW.isoformat(),rows=ROWS,audit=AUDIT,news=NEWS,events=EVENTS)
     (args.out/"snapshot.json").write_text(json.dumps(payload,ensure_ascii=False,allow_nan=False),encoding="utf-8")
     # Store only compact derived market observations, not raw downloaded exchange files.
     if ROWS and not args.smoke:
