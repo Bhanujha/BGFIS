@@ -86,10 +86,12 @@ def nse_indices():
 
 def nse_stocks():
     members={}
+    company_names={}
     for url in ("https://archives.nseindia.com/content/indices/ind_nifty500list.csv","https://www.niftyindices.com/IndexConstituent/ind_nifty500list.csv","https://nsearchives.nseindia.com/content/indices/ind_nifty500list.csv"):
         try:
             data=table(fetch(url,12),["Symbol","Industry","Series"])
             members={(r["Symbol"],r["Series"]):r["Industry"] for r in data if r["Symbol"]}
+            company_names={(r["Symbol"],r["Series"]):r.get("Company Name") for r in data if r["Symbol"]}
             if not 490<=len(members)<=510: raise ValueError("membership outside expected range")
             audit("Nifty 500 membership","official",f"{len(members)} symbols; {url}; current membership only")
             break
@@ -105,7 +107,7 @@ def nse_stocks():
         for r in selected:
             c,p=num(r["CLOSE_PRICE"]),num(r["PREV_CLOSE"])
             record("India stocks / "+members.get((r["SYMBOL"],r["SERIES"]),"EQ movers (not Nifty 500)"),r["SYMBOL"],c,ret(c,p),day,url,
-                   "Official dated NSE close" if day==TODAY else "Official prior-session NSE close",volume=num(r["TTL_TRD_QNTY"]),series=r["SERIES"],turnover_lacs=num(r.get("TURNOVER_LACS")))
+                   "Official dated NSE close" if day==TODAY else "Official prior-session NSE close",volume=num(r["TTL_TRD_QNTY"]),series=r["SERIES"],company_name=company_names.get((r["SYMBOL"],r["SERIES"])),turnover_lacs=num(r.get("TURNOVER_LACS")))
         audit("NSE stocks","official",f"{len(selected)} displayed of {len(equities)} EQ records; {day}; membership coverage {len(selected) if members else 0}/{len(members) or 500}")
     except Exception as e: audit("NSE stocks","missing",e)
 
@@ -245,33 +247,51 @@ def history_returns(history):
         if len(pairs)>=5: r["weekly"]=ret(r["price"],pairs[-5][1]); r["history_basis"]="5/21 stored observations; may skip sessions"
         if len(pairs)>=21: r["monthly"]=ret(r["price"],pairs[-21][1])
 
+# Readable labels are presentation-only; keep underlying identifiers and historical data intact.
+DISPLAY = {
+ "CC=F":("Cocoa","USD/metric tonne"),"SB=F":("Sugar","US¢/lb"),"CT=F":("Cotton","US¢/lb"),
+ "ZW=F":("Wheat","US¢/bushel"),"ZC=F":("Corn","US¢/bushel"),"ZS=F":("Soybeans","US¢/bushel"),"KC=F":("Coffee","US¢/lb"),
+ "PL=F":("Platinum","USD/troy oz"),"PA=F":("Palladium","USD/troy oz"),
+ "GC=F":("Gold","USD/troy oz"),"SI=F":("Silver","USD/troy oz"),"HG=F":("Copper","USD/lb"),
+ "CL=F":("WTI crude oil","USD/barrel"),"BZ=F":("Brent crude oil","USD/barrel"),"NG=F":("Natural gas","USD/MMBtu"),
+ "^GSPTSE":("Canada · TSX Composite",None),"^BVSP":("Brazil · Bovespa",None),"^MXX":("Mexico · IPC",None),
+ "^STOXX50E":("Euro Stoxx 50",None),"^SSMI":("Switzerland · SMI",None),"^IBEX":("Spain · IBEX 35",None),"^AEX":("Netherlands · AEX",None),
+ "000001.SS":("Shanghai Composite",None),"399001.SZ":("Shenzhen Component",None),"^STI":("Singapore · Straits Times",None),
+ "^JKSE":("Indonesia · Jakarta Composite",None),"^NZ50":("New Zealand · NZX 50",None),
+ "^TASI.SR":("Saudi Arabia · Tadawul",None),"^TA125.TA":("Israel · TA-125",None),"^JN0U.JO":("South Africa · provider benchmark",None),
+ "XLK":("Technology",None),"XLF":("Financials",None),"XLE":("Energy",None),"XLV":("Healthcare",None),"XLI":("Industrials",None),
+ "XLP":("Consumer staples",None),"XLY":("Consumer discretionary",None),"XLU":("Utilities",None),"XLB":("Materials",None),"XLRE":("Real estate",None),"XLC":("Communication services",None),
+ "AAPL":("Apple",None),"MSFT":("Microsoft",None),"NVDA":("NVIDIA",None),"AMZN":("Amazon",None),"GOOGL":("Alphabet",None),
+ "META":("Meta Platforms",None),"JPM":("JPMorgan Chase",None),"XOM":("Exxon Mobil",None),"JNJ":("Johnson & Johnson",None),"WMT":("Walmart",None),
+ "ASML.AS":("ASML",None),"SAP.DE":("SAP",None),"NESN.SW":("Nestlé",None),"MC.PA":("LVMH",None),"SHEL.L":("Shell",None),
+ "7203.T":("Toyota",None),"005930.KS":("Samsung Electronics",None),"2330.TW":("TSMC",None),"0700.HK":("Tencent",None),"9988.HK":("Alibaba",None),
+ "EURUSD=X":("EUR/USD",None),"GBPUSD=X":("GBP/USD",None),"JPY=X":("USD/JPY",None),"AUDUSD=X":("AUD/USD",None),
+ "CAD=X":("USD/CAD",None),"CHF=X":("USD/CHF",None),"CNY=X":("USD/CNY",None),
+ "ES=F":("S&P 500 futures",None),"NQ=F":("Nasdaq 100 futures",None),"YM=F":("Dow futures",None),
+}
+
 def render(out):
-    esc=lambda s:html.escape(str(s),quote=True)
-    def fmt(v): return "—" if v is None else f"{v:,.2f}"
-    def pct(v): return "—" if v is None else f"{v:+.2f}%"
-    def tile(r):
-        v=r["daily"]; c="#38465c" if v is None else ("#136944" if v>0 else "#8b303e" if v<0 else "#415166")
-        bp=r.get("change_bp"); change=pct(v) if bp is None else f"{bp:+.1f} bp"
-        return f'<article style="background:{c}"><b>{esc(r["symbol"])}</b><strong>{esc(change)}</strong><span>{fmt(r["price"])} {esc(r.get("currency") or r.get("unit") or "")}</span><small>{esc(r["observation"])}<br>{esc(r["status"])}</small><small>5D/7D {pct(r["weekly"])} · 21D/30D {pct(r["monthly"])} · Vol {fmt(r["volume"])}</small><a href="{esc(r["source"])}">Source</a></article>'
-    page=['<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>BGFIS | Market intelligence</title><style>body{font:15px system-ui;background:#101826;color:#e5edf7;margin:0;padding:24px}main{max-width:1500px;margin:auto}h1{font-size:2rem;margin:0}h2{margin-top:35px}p,small{color:#bbcadb}a{color:#bce5ff}nav{display:flex;gap:12px;flex-wrap:wrap;margin:18px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:8px}article{border-radius:9px;padding:12px;display:flex;flex-direction:column;gap:5px;overflow-wrap:anywhere}strong{font-size:1.5rem}small{font-size:11px}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:9px;border-bottom:1px solid #344154}input{padding:12px;background:#1b293d;color:white;border:1px solid #56677d;border-radius:8px;width:min(95%,450px)}.audit{overflow-x:auto}li{margin:10px 0}</style></head><body><main>']
-    page.append(f'<h1>BGFIS · Global markets</h1><p>Collected {esc(NOW.astimezone(IST).isoformat())}. {len(ROWS)} observations. Each tile has its own date; provider bars may be partial. Official NSE records are not automatically second-source verified.</p>')
-    page.append('<nav><a href="#audit">Coverage audit</a><a href="#news">News</a><a href="https://www.tradingview.com/heatmap/stock/?market=india">India heatmap</a><a href="https://www.tradingview.com/heatmap/stock/?market=america">US heatmap</a><a href="https://www.tradingview.com/markets/indices/">Global indices</a><a href="https://www.tradingview.com/economic-calendar/">Calendar</a></nav><input id="filter" placeholder="Filter markets or securities" aria-label="Filter markets or securities">')
-    groups=sorted({r["group"] for r in ROWS})
-    curve=[r for r in ROWS if r["group"]=="US Treasury yield curve"]
-    y2=next((r["price"] for r in curve if r["symbol"]=="2Y"),None)
-    y10=next((r["price"] for r in curve if r["symbol"]=="10Y"),None)
-    if y2 is not None and y10 is not None:
-        page.append(f'<h2>US yield curve: 10Y − 2Y = {(y10-y2)*100:+.1f} bp</h2><p>Official Treasury date {esc(curve[0]["observation"])}</p>')
-        maximum=max(r["price"] for r in curve)
-        for r in curve:
-            page.append(f'<div style="display:flex;align-items:center;gap:8px;margin:5px 0"><span style="width:45px">{esc(r["symbol"])}</span><div style="height:16px;width:{r["price"]/maximum*70:.1f}%;background:#5588b4;border-radius:4px"></div><b>{r["price"]:.2f}%</b></div>')
-    for g in groups:
-        rows=sorted([r for r in ROWS if r["group"]==g],key=lambda r:r["daily"] if r["daily"] is not None else -1e10,reverse=True)
-        page.append(f'<section><h2>{esc(g)} · {len(rows)}</h2><div class="grid">'+''.join(tile(r) for r in rows)+'</div></section>')
-    page.append('<h2 id="news">Official-source news</h2><ul>'+''.join(f'<li>{esc(n["source"])} · {esc(n["date"])} · <a href="{esc(n["link"] if n["link"].startswith("https://") else "https://www.federalreserve.gov/")}">{esc(n["title"])}</a></li>' for n in NEWS)+'</ul>')
-    page.append('<h2 id="audit">Coverage & provenance</h2><div class="audit"><table><tr><th>Module</th><th>Status</th><th>Details</th></tr>'+''.join('<tr>'+''.join(f'<td>{esc(a[k])}</td>' for k in ("module","status","detail"))+'</tr>' for a in AUDIT)+'</table></div>')
-    page.append('<p>Global daily-bar returns use prior 1/5/21 bars, crypto rolling 24h/7d/30d. FRED latest observation may be lagged; rate changes are basis points, not returns. Indian historical return periods use distinct stored observations, not necessarily consecutive sessions. No trading signals.</p><script>document.getElementById("filter").addEventListener("input",e=>{let q=e.target.value.toLowerCase();document.querySelectorAll("section").forEach(s=>{let any=false;s.querySelectorAll("article").forEach(a=>{let hit=(s.querySelector("h2").textContent+" "+a.textContent).toLowerCase().includes(q);a.hidden=!hit;any|=hit});s.hidden=!any})})</script><style>[hidden]{display:none!important}</style></main></body></html>')
-    (out/"index.html").write_text("".join(page),encoding="utf-8")
+    rows=[]
+    for r in ROWS:
+        d=dict(r)
+        ticker=r.get("ticker") or r["symbol"]
+        label,unit=DISPLAY.get(ticker,(r["symbol"],None))
+        d["display_name"]=label
+        if r.get("company_name"): d["description"]=r["company_name"]
+        # The Yahoo USX code denotes US cents. Futures-specific descriptions retain contract units.
+        d["display_unit"]=unit or r.get("currency") or r.get("unit") or ("INR" if r["group"].startswith("India stocks /") else "USD" if r["group"]=="Crypto (USD)" else "")
+        if r["group"].endswith("futures") and r["group"]!="Risk / index futures":
+            d["description"]="Continuous/front contract futures feed; expiry may roll. Not spot or MCX."
+        if r["group"]=="US sector ETF proxies":
+            d["description"]="US sector ETF proxy, not the official sector index."
+        if r["group"]=="Crypto overview": d["display_unit"]="%" if "dominance" in r["symbol"] else "USD"
+        rows.append(d)
+    payload=json.dumps(dict(collected_at=NOW.isoformat(),rows=rows,audit=AUDIT,news=NEWS),ensure_ascii=False,allow_nan=False)
+    # Avoid script breakout even when feed strings contain HTML-like markup.
+    payload=payload.replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
+    template=(ROOT/"bgfis"/"dashboard.html").read_text(encoding="utf-8")
+    if template.count("__BGFIS_DATA__")!=1: raise ValueError("Invalid dashboard template")
+    (out/"index.html").write_text(template.replace("__BGFIS_DATA__",payload),encoding="utf-8")
 
 def main():
     p=argparse.ArgumentParser(); p.add_argument("--smoke",action="store_true"); p.add_argument("--out",type=Path,default=ROOT/"output"); p.add_argument("--history",type=Path,default=ROOT/"history"); args=p.parse_args()
