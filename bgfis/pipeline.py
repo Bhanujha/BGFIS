@@ -346,18 +346,18 @@ def bea_calendar():
 def crypto():
     url="https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&per_page=100&page=1&price_change_percentage=7d%2C30d"
     try:
-        d=json.loads(fetch(url,20)); assert isinstance(d,list)
+        d,authenticated=cg_request(url); assert isinstance(d,list)
         for r in d:
             stamp=r.get("last_updated")
             if not stamp or datetime.fromisoformat(stamp.replace("Z","+00:00"))>NOW+timedelta(minutes=10): continue
-            record("Crypto (USD)",r["name"],num(r["current_price"]),num(r.get("price_change_percentage_24h")),stamp,url,"Provider rolling 24h / 7d / 30d",num(r.get("price_change_percentage_7d_in_currency")),num(r.get("price_change_percentage_30d_in_currency")),num(r.get("total_volume")))
-        audit("Crypto","provider",f"{sum(r['group']=='Crypto (USD)' for r in ROWS)}/100 timestamped coins")
+            record("Crypto (USD)",r["name"],num(r["current_price"]),num(r.get("price_change_percentage_24h")),stamp,url,("Authenticated CoinGecko API" if authenticated else "Public CoinGecko endpoint")+"; rolling 24h / 7d / 30d",num(r.get("price_change_percentage_7d_in_currency")),num(r.get("price_change_percentage_30d_in_currency")),num(r.get("total_volume")))
+        audit("Crypto","provider",f"{sum(r['group']=='Crypto (USD)' for r in ROWS)}/100 timestamped coins; "+("authenticated" if authenticated else "public fallback"))
     except Exception as e: audit("Crypto","missing",e)
     url="https://api.coingecko.com/api/v3/global"
     try:
-        d=json.loads(fetch(url,20))["data"]; stamp=datetime.fromtimestamp(d["updated_at"],timezone.utc).isoformat()
+        payload,authenticated=cg_request(url); d=payload["data"]; stamp=datetime.fromtimestamp(d["updated_at"],timezone.utc).isoformat()
         record("Crypto overview","Global market cap USD",num(d["total_market_cap"]["usd"]),num(d["market_cap_change_percentage_24h_usd"]),stamp,url,"Provider rolling 24h")
-        record("Crypto overview","BTC dominance %",num(d["market_cap_percentage"]["btc"]),None,stamp,url,"Provider snapshot")
+        record("Crypto overview","BTC dominance %",num(d["market_cap_percentage"]["btc"]),None,stamp,url,"Provider snapshot"); audit("CoinGecko global","provider","Authenticated" if authenticated else "Public fallback")
     except Exception as e: audit("Crypto overview","missing",e)
 
 def news():
@@ -533,14 +533,154 @@ def render(out):
     if template.count("__BGFIS_DATA__")!=1: raise ValueError("Invalid dashboard template")
     (out/"index.html").write_text(template.replace("__BGFIS_DATA__",payload),encoding="utf-8")
 
+
+# Authenticated providers: secrets are available only to the collector, never the HTML or audit.
+import os
+from urllib.parse import urlencode
+from urllib.request import Request, build_opener, HTTPRedirectHandler
+from urllib.error import HTTPError
+
+class NoSecretRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+def api_json(base, params=None, headers=None):
+    # No redirect forwarding and no response bodies/URLs in exception messages.
+    url=base+("?" + urlencode(params) if params else "")
+    req=Request(url,headers={"Accept":"application/json","User-Agent":"BGFIS/1.0",**(headers or {})})
+    try:
+        with build_opener(NoSecretRedirect()).open(req,timeout=18) as response:
+            return json.load(response)
+    except HTTPError as e:
+        raise ValueError("Provider HTTP "+str(e.code)) from None
+    except Exception:
+        raise ValueError("Provider transport or JSON failure") from None
+
+EXTRA_FRED={
+ "WALCL":("Fed total assets","USD million","weekly"),
+ "WTREGEN":("US Treasury general account","USD million","weekly"),
+ "RRPONTSYD":("Fed reverse repo","USD billion","daily"),
+ "M2SL":("US M2 money supply","USD billion","monthly"),
+ "PAYEMS":("US nonfarm payrolls","thousand persons","monthly"),
+ "ICSA":("US initial jobless claims","claims","weekly"),
+ "PCEPI":("US PCE price index","index","monthly"),
+ "CPILFESL":("US core CPI index","index","monthly"),
+ "INDPRO":("US industrial production","index","monthly"),
+ "RSAFS":("US retail sales","USD million","monthly"),
+ "T10Y2Y":("US 10Y–2Y spread","percentage points","daily"),
+ "DFII10":("US 10Y real yield","%","daily"),
+ "T10YIE":("US 10Y breakeven inflation","%","daily"),
+ "ECBDFR":("ECB deposit facility rate","%","daily"),
+ "IRLTLT01GBM156N":("UK 10Y sovereign yield","%","monthly"),
+ "IRLTLT01JPM156N":("Japan 10Y sovereign yield","%","monthly"),
+ "IRLTLT01DEM156N":("Germany 10Y sovereign yield","%","monthly"),
+ "IRLTLT01CAM156N":("Canada 10Y sovereign yield","%","monthly"),
+ "IRLTLT01AUM156N":("Australia 10Y sovereign yield","%","monthly"),
+}
+FRED_PERIOD={"CPIAUCSL":"monthly","UNRATE":"monthly","GDP":"quarterly"}
+FRED_UNITS={"GDP":"USD billion","CPIAUCSL":"index","UNRATE":"%","DFF":"%","DEXINUS":"INR/USD","DEXUSEU":"USD/EUR","DEXUSUK":"USD/GBP","DEXJPUS":"JPY/USD","DCOILWTICO":"USD/barrel","DCOILBRENTEU":"USD/barrel","DHHNGSP":"USD/MMBtu"}
+
+def fred_authenticated(smoke=False):
+    key=os.environ.get("FRED_API_KEY","").strip()
+    if not key:
+        audit("FRED API","missing","FRED_API_KEY unavailable; using public CSV fallback")
+        fred(smoke)
+        return
+    config={s:(label,FRED_UNITS.get(s,"%" if s.startswith(("DGS","BAML")) else ""),FRED_PERIOD.get(s,"daily")) for s,label in FRED.items()}
+    config.update(EXTRA_FRED)
+    if smoke: config=dict(list(config.items())[:4]+list(EXTRA_FRED.items())[:2])
+    def one(item):
+        series,(label,unit,freq)=item
+        try:
+            data=api_json("https://api.stlouisfed.org/fred/series/observations",{"series_id":series,"api_key":key,"file_type":"json","sort_order":"desc","limit":120})
+            good=sorted([(r["date"],num(r["value"])) for r in data["observations"] if r["date"]<=TODAY.isoformat() and num(r["value"]) is not None])
+            if not good: raise ValueError("No valid dated observations")
+            date,p=good[-1]
+            prev=good[-2][1] if len(good)>1 else None
+            rate=unit in ("%","percentage points")
+            return dict(group="Official macro / FRED",symbol=label,price=p,daily=ret(p,prev) if freq=="daily" and not rate else None,weekly=ret(p,good[-6][1]) if freq=="daily" and not rate and len(good)>=6 else None,monthly=ret(p,good[-22][1]) if freq=="daily" and not rate and len(good)>=22 else None,volume=None,observation=date,source="https://fred.stlouisfed.org/series/"+series,status="Authenticated FRED API; "+freq+" observation; latest released, not necessarily today's value",unit=unit,change_bp=(p-prev)*100 if rate and freq=="daily" and prev is not None else None,period_change=(p-prev) if prev is not None else None,description="Change versus preceding published "+freq+" observation (not a daily move for lower-frequency series).",history_basis="5/21 published observations where shown",series_id=series)
+        except Exception:
+            return series
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        results=list(pool.map(one,config.items()))
+    success=[r for r in results if isinstance(r,dict)]
+    ROWS.extend(success)
+    for r in results:
+        if isinstance(r,str):
+            audit("FRED API "+r,"missing","Authenticated observation unavailable")
+            if r in FRED:
+                datum=fred_one((r,FRED[r]))
+                if isinstance(datum,dict):
+                    datum["status"]+="; public CSV fallback"
+                    if FRED_PERIOD.get(r,"daily")!="daily":
+                        datum["daily"]=None;datum["change_bp"]=None
+                    ROWS.append(datum)
+    audit("FRED API","provider" if success else "missing",f"{len(success)}/{len(config)} authenticated series; public CSV fallback separately marked; source frequency preserved")
+    # The release-date endpoint includes tentative future dates; no guesses at timestamps/consensus.
+    try:
+        n=0
+        until=(TODAY+timedelta(days=45)).isoformat()
+        data=api_json("https://api.stlouisfed.org/fred/releases/dates",{"api_key":key,"file_type":"json","realtime_start":TODAY.isoformat(),"realtime_end":until,"include_release_dates_with_no_data":"true","sort_order":"asc","limit":1000})
+        for e in data["release_dates"]:
+            date=e["date"]; title=e["release_name"]
+            if TODAY.isoformat()<=date<=until and any(x in title.lower() for x in ("employment","consumer price","producer price","gross domestic","personal income","retail","industrial production","monetary","interest rate","housing","trade","business")):
+                EVENTS.append(dict(source="FRED release calendar",title=title,date=date,link="https://fred.stlouisfed.org/release?rid="+str(int(e["release_id"])),description="Published date only; time and consensus not verified"))
+                n+=1
+        audit("FRED API calendar","provider" if n else "missing",f"{n} selected upcoming releases; date only")
+    except Exception:
+        audit("FRED API calendar","missing","Release-date request unavailable")
+
+def eia_authenticated():
+    key=os.environ.get("EIA_API_KEY","").strip()
+    if not key:
+        audit("EIA API","missing","EIA_API_KEY unavailable; public oil inventory retained")
+        return
+    # Official weekly legacy IDs translated by EIA's v2 seriesid route.
+    specs={
+      "PET.WCESTUS1.W":("US commercial crude inventories (API)","thousand barrels"),
+      "PET.WCSSTUS1.W":("US strategic petroleum reserve","thousand barrels"),
+      "PET.WGTSTUS1.W":("US gasoline stocks","thousand barrels"),
+      "PET.WDISTUS1.W":("US distillate stocks","thousand barrels"),
+      "PET.WCRFPUS2.W":("US crude production","thousand barrels/day"),
+      "PET.WCRIMUS2.W":("US crude imports","thousand barrels/day"),
+      "NG.NW2_EPG0_SWO_R48_BCF.W":("US lower-48 working gas storage","billion cubic feet")
+    }
+    found=0
+    for series,(label,unit) in specs.items():
+        try:
+            base="https://api.eia.gov/v2/seriesid/"+series
+            data=api_json(base,{"api_key":key,"length":10,"sort[0][column]":"period","sort[0][direction]":"desc"})["response"]["data"]
+            good=sorted([(r["period"],num(r["value"])) for r in data if re.fullmatch(r"\d{4}-\d{2}-\d{2}",r.get("period","")) and r["period"]<=TODAY.isoformat() and num(r["value"]) is not None])
+            if not good: raise ValueError("No dated weekly values")
+            date,p=good[-1];prev=good[-2][1] if len(good)>1 else None
+            record("Energy inventories",label,p,None,date,base,"Authenticated EIA weekly observation; week ending; not daily return",unit=unit,inventory_change=p-prev if prev is not None else None,description="Change versus previous published weekly observation in displayed units.")
+            found+=1
+        except Exception:
+            audit("EIA API "+label,"missing","Authenticated weekly series unavailable")
+    audit("EIA API","official" if found else "missing",f"{found}/{len(specs)} authenticated weekly series")
+
+def cg_request(url):
+    key=os.environ.get("COINGECKO_API_KEY","").strip()
+    if key:
+        try:
+            base,_,query=url.partition("?")
+            # Keep query string intact; API key goes exclusively in request header.
+            return api_json(base+"?"+query if query else base,headers={"x-cg-demo-api-key":key}),True
+        except Exception:
+            audit("CoinGecko API","missing","Authenticated request unavailable; trying public endpoint")
+    else:
+        audit("CoinGecko API","missing","COINGECKO_API_KEY unavailable; public fallback")
+    return json.loads(fetch(url,20)),False
+
 def main():
     p=argparse.ArgumentParser(); p.add_argument("--smoke",action="store_true"); p.add_argument("--out",type=Path,default=ROOT/"output"); p.add_argument("--history",type=Path,default=ROOT/"history"); args=p.parse_args()
     args.out.mkdir(parents=True,exist_ok=True); args.history.mkdir(parents=True,exist_ok=True)
-    nse_indices(); nse_stocks(); global_assets(args.smoke); fred(args.smoke); treasury(); fii_dii(); mcx(); gift_nifty(); crypto(); news(); oil_inventory(); economic_calendar(); earnings_calendar(); bea_calendar()
+    nse_indices(); nse_stocks(); global_assets(args.smoke); fred_authenticated(args.smoke); treasury(); fii_dii(); mcx(); gift_nifty(); crypto(); news(); oil_inventory(); eia_authenticated(); economic_calendar(); earnings_calendar(); bea_calendar()
+    EVENTS.sort(key=lambda e:e["date"])
     recover_dated(args.history)
     if not args.smoke: crosschecks()
     history_returns(args.history)
-    for module in ("Non-US sovereign curves","Full foreign constituents / sector indices","Full global economic / company earnings calendar"):
+    for module in ("Full non-US sovereign yield curves (monthly 10Y benchmarks may be available)","Full foreign constituents / sector indices","Full global economic / company earnings calendar"):
         audit(module,"not implemented","Requires additional validated provider/adapter")
     payload=dict(collected_at=NOW.isoformat(),rows=ROWS,audit=AUDIT,news=NEWS,events=EVENTS)
     (args.out/"snapshot.json").write_text(json.dumps(payload,ensure_ascii=False,allow_nan=False),encoding="utf-8")

@@ -79,7 +79,8 @@ function detail(r){
  if(r.sell!=null)stat('Institutional sell (₹ crore)',fmt(r.sell));
  if(r.open!=null)stat('Open',fmt(r.open));if(r.high!=null)stat('High',fmt(r.high));if(r.low!=null)stat('Low',fmt(r.low));
  if(r.previous_close!=null)stat('Previous close',fmt(r.previous_close));if(r.open_interest!=null)stat('Open interest (provider units)',fmt(r.open_interest));
- if(r.inventory_change!=null)stat('Weekly inventory change (million bbl)',fmt(r.inventory_change));
+ if(r.inventory_change!=null)stat('Weekly change ('+(r.display_unit||'reported units')+')',fmt(r.inventory_change));
+ if(r.period_change!=null)stat('Change vs prior published observation',fmt(r.period_change));
  if(r.crosscheck_pct!=null)stat('Secondary difference',pct(r.crosscheck_pct));
  b.append(grid);
  const meta=el('div','meta');function line(k,v){const x=el('div');x.append(el('span','',k+': '),document.createTextNode(v));meta.append(x)}
@@ -132,6 +133,7 @@ function extra(title,body){const d=el('details','category');d.append(summary(tit
 const news=el('div','body');for(const r of data.news){const n=el('div','news-row');const a=el('a','',r.title);const url=onlySafe(r.link);if(url){a.href=url;a.target='_blank';a.rel='noopener noreferrer'}n.append(a,el('small','',r.source+' · '+r.date));news.append(n)}extra('News · '+data.news.length,news);
 const calendar=el('div','body');for(const e of data.events||[]){const n=el('div','news-row');const a=el('a','',e.title);const url=onlySafe(e.link);if(url){a.href=url;a.target='_blank';a.rel='noopener noreferrer'}n.append(a,el('small','',dateText(e.date)+' · '+e.source+(e.description?' · '+e.description:'')));calendar.append(n)}if(!data.events?.length)calendar.append(el('p','muted','No verified upcoming releases retrieved.'));extra('Upcoming economic & earnings events · '+(data.events||[]).length,calendar);
 const audit=el('div','body');for(const r of data.audit){const n=el('div','audit-row');n.append(el('b','',r.module+' · '+r.status),el('small','',r.detail));audit.append(n)}extra('Data coverage & limitations',audit);
+const attribution=el('p','muted','Crypto data provided by ');const cg=el('a','','CoinGecko');cg.href='https://www.coingecko.com/en/api';cg.target='_blank';cg.rel='noopener noreferrer';attribution.append(cg);$('extras').append(attribution);
 apply();
 </script>
 </body></html>
