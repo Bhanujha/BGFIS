@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - 'bgfis/pipeline.py'
+      - 'bgfis/dashboard.html'
       - '.github/workflows/bgfis.yml'
 permissions:
   contents: read
