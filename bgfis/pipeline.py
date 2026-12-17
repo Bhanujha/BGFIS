@@ -369,6 +369,51 @@ def news():
             audit(label+" news","provider",f"{len(items[:5])} feed headlines")
         except Exception as e: audit(label+" news","missing",e)
 
+def recover_dated(history):
+    # Keep prior official observations available when a cloud IP is blocked.
+    # Never change observation dates or claim the current fetch succeeded.
+    candidates=[]
+    for path in [ROOT/"bgfis"/"recovery_seed.json",*sorted(history.glob("*.json"),reverse=True)[:8]]:
+        try:
+            snap=json.loads(path.read_text())
+            collected=datetime.fromisoformat(snap["collected_at"])
+            if timedelta(0)<=NOW-collected<=timedelta(days=7):
+                candidates.append(snap)
+        except (ValueError,KeyError,OSError,TypeError): continue
+    modules=[
+      ("NSE indices",lambda r:r["group"]=="India indices"),
+      ("NSE stocks",lambda r:r["group"].startswith("India stocks /")),
+      ("FII/DII",lambda r:r["group"]=="India institutional flow")]
+    for module,select in modules:
+        if any(select(r) for r in ROWS): continue
+        batches=[]
+        for snap in candidates:
+            records=[r for r in snap["rows"] if select(r) and "Official" in r["status"] and r.get("source") and r.get("observation","")[:10]>=(TODAY-timedelta(days=7)).isoformat()]
+            if records: batches.append((max(r["observation"] for r in records),snap["collected_at"],records,snap))
+        if not batches: continue
+        obs,collected,records,snap=max(batches,key=lambda x:(x[0],x[1]))
+        for original in records:
+            r=dict(original);r["cached_collected_at"]=r.get("cached_collected_at",collected)
+            r["status"]=r["status"].split("; cached")[0]+"; cached official data — retrieved "+r["cached_collected_at"]+"; current source request failed"
+            if "crosscheck_pct" in r: r.pop("crosscheck_pct",None);r.pop("crosscheck_source",None)
+            ROWS.append(r)
+        audit(module+" recovery","cached",f"{len(records)} prior official rows; observation {obs}; original retrieval retained; no fresh quote implied")
+        if module=="NSE stocks":
+            for a in snap.get("audit",[]):
+                if a["module"]=="NSE EQ breadth":
+                    audit("NSE EQ breadth recovery","cached",a["detail"])
+    for module,source in [("Economic calendar (US BLS)","US Bureau of Labor Statistics"),("Indian earnings calendar","NSE board meeting calendar")]:
+        if any(e.get("source")==source for e in EVENTS): continue
+        for snap in sorted(candidates,key=lambda x:x["collected_at"],reverse=True):
+            events=[e for e in snap.get("events",[]) if e.get("source")==source and e.get("date","")[:10]>=TODAY.isoformat() and e.get("cached_collected_at",snap["collected_at"])[:10]>=(TODAY-timedelta(days=7)).isoformat()]
+            if not events: continue
+            for e in events:
+                d=dict(e);d["cached_collected_at"]=d.get("cached_collected_at",snap["collected_at"])
+                d["description"]=(d.get("description","").split("; cached")[0]+"; cached calendar — current refresh failed").strip("; ")
+                EVENTS.append(d)
+            audit(module+" recovery","cached",f"{len(events)} published dates retained; calendar may have changed")
+            break
+
 def crosschecks():
     names={"Nifty 50":"^NSEI","Nifty Bank":"^NSEBANK","India VIX":"^INDIAVIX"}
     official=[r for r in ROWS if r["group"]=="India indices" and r["symbol"] in names]
@@ -492,6 +537,7 @@ def main():
     p=argparse.ArgumentParser(); p.add_argument("--smoke",action="store_true"); p.add_argument("--out",type=Path,default=ROOT/"output"); p.add_argument("--history",type=Path,default=ROOT/"history"); args=p.parse_args()
     args.out.mkdir(parents=True,exist_ok=True); args.history.mkdir(parents=True,exist_ok=True)
     nse_indices(); nse_stocks(); global_assets(args.smoke); fred(args.smoke); treasury(); fii_dii(); mcx(); gift_nifty(); crypto(); news(); oil_inventory(); economic_calendar(); earnings_calendar(); bea_calendar()
+    recover_dated(args.history)
     if not args.smoke: crosschecks()
     history_returns(args.history)
     for module in ("Non-US sovereign curves","Full foreign constituents / sector indices","Full global economic / company earnings calendar"):
