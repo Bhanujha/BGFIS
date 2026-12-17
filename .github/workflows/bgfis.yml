@@ -1,0 +1,73 @@
+name: BGFIS daily dashboard
+on:
+  schedule:
+    - cron: '0 11 * * *' # 16:30 IST
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'bgfis/pipeline.py'
+      - '.github/workflows/bgfis.yml'
+permissions:
+  contents: read
+concurrency:
+  group: bgfis-daily
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile collector
+        run: python -m py_compile bgfis/pipeline.py
+      - name: Collect and validate dated observations
+        run: python bgfis/pipeline.py
+      - name: Upload downloadable dashboard and audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bgfis-dashboard
+          path: output/
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Persist dated snapshots
+        if: success()
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add history/
+          if ! git diff --cached --quiet; then
+            git commit -m "BGFIS daily snapshot"
+            git push origin HEAD:main
+          fi
+      - name: Prepare static site
+        if: ${{ success() && github.event.repository.private == false }}
+        run: |
+          mkdir -p site
+          cp output/index.html site/index.html
+      - name: Upload Pages artifact
+        if: ${{ success() && github.event.repository.private == false }}
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  publish:
+    if: ${{ github.event.repository.private == false }}
+    needs: collect
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy dashboard
+        id: deployment
+        uses: actions/deploy-pages@v4
