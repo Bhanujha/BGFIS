@@ -1,7 +1,7 @@
 name: BGFIS daily dashboard
 on:
   schedule:
-    - cron: '0 11 * * *' # 16:30 IST
+    - cron: '0 11 * * *' # 16:30 IST; primary daily collection
   workflow_dispatch:
   push:
     branches: [main]
